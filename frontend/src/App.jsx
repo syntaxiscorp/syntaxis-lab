@@ -8,6 +8,7 @@ import { VARIABLES, PRESETS, escenario, tornado } from './whatif.js'
 import { api, clp, css, descargar, edpPdf, enTelefono, fecha, minus, mm, num, pct, post, shortModel, stream } from './lib.js'
 import { ACEPTA, tipoDe } from './standalone/adjuntos.js'
 import { respuestaParcial } from './standalone/vivo.js'
+import { alHablar, callar, hablar, prepararVoz } from './hablar.js'
 import { reloj, useNotaDeVoz, vozDisponible, vozTranscribe } from './voz.js'
 import { activarAvisosSupervisor, avisarCapataz, avisarSupervisor, avisosSupervisorActivos, prepararAvisos } from './avisos.js'
 
@@ -40,6 +41,7 @@ const I = {
   cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h3M13 14h3M8 17h3',
   clip: 'M20 11.5l-8.5 8.5a5 5 0 0 1-7-7L13 4.5a3.5 3.5 0 0 1 5 5L9.5 18a2 2 0 0 1-3-3L14 7.5',
   mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M9 21h6',
+  silencio: 'M11 5 6 9H3v6h3l5 4V5zM22 9l-6 6M16 9l6 6',
   pdf: 'M7 3h7l4 4v14H7zM14 3v4h4M9.5 13h5M9.5 16.5h5',
   video: 'M3 7h12v10H3zM15 10.5l6-3.5v10l-6-3.5',
   sheet: 'M4 4h16v16H4zM4 9.5h16M4 14.5h16M10 4v16',
@@ -578,6 +580,17 @@ function Phone({ c, tu, chat, draft, setDraft }) {
   const escribe = busy ? { paso: act.pasos.at(-1), parcial: act.parcial } : remoto
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [chat.length, !!escribe, escribe?.paso, escribe?.parcial?.length])
   useEffect(() => { if (draft) input.current?.focus() }, [draft])
+  // Si el capataz le habló con una nota de voz, Rito le responde también con voz (lo mismo que escribe, sin montos)
+  const responderConVoz = useRef(null)
+  const [hablando, setHablando] = useState(false)
+  useEffect(() => { alHablar(setHablando); return () => { callar() } }, [])
+  useEffect(() => {
+    if (responderConVoz.current === null || escribe) return
+    const respuesta = chat.slice(responderConVoz.current).filter((m) => m.de !== 'capataz' && m.texto).at(-1)
+    if (!respuesta) return
+    responderConVoz.current = null
+    hablar(respuesta.texto)
+  }, [chat.length, !!escribe]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const send = async (texto = draft) => {
     let audio = null
@@ -591,6 +604,7 @@ function Phone({ c, tu, chat, draft, setDraft }) {
     fd.append('cuadrilla', c.id); fd.append('turno', tu.id); fd.append('texto', texto)
     files.forEach((f) => fd.append(tipoDe(f) === 'foto' ? 'fotos' : 'adjuntos', f))
     if (audio) { fd.append('audio_texto', audio.texto); fd.append('audio_segundos', audio.segundos); fd.append('audio_url', audio.url) }
+    if (audio) { prepararVoz(); responderConVoz.current = chat.length } else { responderConVoz.current = null; callar() }
     setDraft(''); setFiles([])
     runAgent('El agente de terreno está revisando tu reporte', '/api/evidencia', fd)
   }
@@ -613,7 +627,9 @@ function Phone({ c, tu, chat, draft, setDraft }) {
 
   return (
     <div className="phone">
-      <div className="phone-top"><img className="rface" src={POSES[escribe ? 'piensa' : 'saluda'].cara} alt="" /><div><b>Rito, tu amigo de obra</b><small>{escribe ? 'escribiendo…' : 'en línea'}</small></div>{SOLO_CAPATAZ && <Version corta />}</div>
+      <div className="phone-top"><img className="rface" src={POSES[escribe ? 'piensa' : 'saluda'].cara} alt="" /><div><b>Rito, tu amigo de obra</b><small>{escribe ? 'escribiendo…' : hablando ? 'hablando…' : 'en línea'}</small></div>
+        {hablando && <button className="btn sm callar" onClick={() => callar()} aria-label="Detener la voz de Rito"><Icon n="silencio" s={16} /> Callar</button>}
+        {SOLO_CAPATAZ && <Version corta />}</div>
       <div className="msgs">
         {chat.map((m, i) => (
           <React.Fragment key={m.id}>

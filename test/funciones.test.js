@@ -197,3 +197,37 @@ test('settings entrega en vivo solo una URL de Firebase Realtime Database', asyn
   delete process.env.FIREBASE_DATABASE_URL
   assert.equal(vivo(), null)
 })
+
+test('voz: sin GOOGLE_TTS_KEY responde 501 y settings avisa que no hay voz', async () => {
+  delete process.env.GOOGLE_TTS_KEY
+  const { POST: voz } = await import('../api/voz.js')
+  const r = await voz(new Request('https://rito.example/api/voz', { method: 'POST', body: JSON.stringify({ texto: 'hola' }) }))
+  assert.equal(r.status, 501)
+  assert.equal((await (await GET(new Request('https://rito.example/api/settings'))).json()).voz, false)
+})
+
+test('voz: manda el texto acotado a Google y devuelve MP3 sin exponer la clave', async () => {
+  process.env.GOOGLE_TTS_KEY = 'clave-tts-prueba'
+  const { POST: voz } = await import('../api/voz.js')
+  const antes = globalThis.fetch
+  let pedido
+  globalThis.fetch = async (url, opts) => {
+    pedido = { url, body: JSON.parse(opts.body) }
+    return new Response(JSON.stringify({ audioContent: Buffer.from('mp3').toString('base64') }))
+  }
+  try {
+    const r = await voz(
+      new Request('https://rito.example/api/voz', { method: 'POST', body: JSON.stringify({ texto: 'a'.repeat(5000) }) }),
+    )
+    assert.equal(r.status, 200)
+    assert.equal(r.headers.get('content-type'), 'audio/mpeg')
+    assert.equal(Buffer.from(await r.arrayBuffer()).toString(), 'mp3')
+    assert.equal(pedido.body.input.text.length, 900)
+    assert.equal(pedido.body.voice.languageCode, 'es-US')
+    assert.ok(pedido.url.startsWith('https://texttospeech.googleapis.com/'))
+    assert.equal((await (await GET(new Request('https://rito.example/api/settings'))).json()).voz, true)
+  } finally {
+    globalThis.fetch = antes
+    delete process.env.GOOGLE_TTS_KEY
+  }
+})

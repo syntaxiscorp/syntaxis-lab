@@ -26,6 +26,7 @@ export function publico(body = {}) {
   return {
     ...elegir(body),
     has_key: hay,
+    voz: Boolean(process.env.GOOGLE_TTS_KEY),
     key_source: hay ? 'entorno' : null,
     sin_estado: true,
     modelos: MODELOS,

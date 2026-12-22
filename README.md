@@ -170,11 +170,15 @@ La clave vive solo en Vercel; el panel de IA de la versión publicada no acepta 
 
 1. Compila: `npm ci && npm ci --prefix frontend && npm run build --prefix frontend`.
 2. Publica: `npx wrangler deploy` (la primera vez, `npx wrangler login`). Si tu usuario tiene varias cuentas de Cloudflare, define `CLOUDFLARE_ACCOUNT_ID` en `.env` (no se versiona) o en el entorno.
-3. Secrets: `npx wrangler secret put ANTHROPIC_API_KEY` y `npx wrangler secret put FIREBASE_DATABASE_URL`.
+3. Secrets: `npx wrangler secret put ANTHROPIC_API_KEY`, `FIREBASE_DATABASE_URL` y, para la voz de Rito, `GOOGLE_TTS_KEY`.
 
 ## Adjuntos y notas de voz
 
 En el chat del capataz y en "Pregúntale a Rito" se pueden adjuntar fotos, videos, PDF y planillas (.xlsx o .csv), y grabar notas de voz. Claude lee fotos y PDF, pero no escucha audio ni ve video: el video se manda como 4 cuadros, la planilla se convierte a texto en el navegador y la nota de voz se transcribe en el teléfono (dictado de Chrome en la web; reconocedor de voz del sistema en la APK). La versión publicada en Vercel acepta hasta 4,5 MB por mensaje.
+
+## Rito responde con voz
+
+Si el capataz le manda una nota de voz, Rito le responde con texto y además lo lee en voz alta (lo mismo que muestra su chat, sin montos). El audio lo arma `/api/voz` con Google Cloud Text-to-Speech (voz `es-US-Chirp3-HD-Charon`, se cambia con `TTS_VOZ`); la clave va en `GOOGLE_TTS_KEY`, restringida a esa API, y nunca llega al teléfono. Sin clave o sin red habla la voz del teléfono: el motor de voz de Android en la APK y la Web Speech API en el navegador. Mientras habla aparece el botón **Callar**.
 
 ## Validación del EDP y avances en vivo
 

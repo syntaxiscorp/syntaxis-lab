@@ -3,8 +3,9 @@
 // La clave de Anthropic va como secret del Worker (ANTHROPIC_API_KEY); con nodejs_compat llega a process.env.
 import * as llm from '../api/llm.js'
 import * as settings from '../api/settings.js'
+import * as voz from '../api/voz.js'
 
-const RUTAS = { '/api/llm': llm, '/api/settings': settings }
+const RUTAS = { '/api/llm': llm, '/api/settings': settings, '/api/voz': voz }
 
 export default {
   async fetch(request, env) {

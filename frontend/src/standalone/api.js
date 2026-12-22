@@ -1324,7 +1324,7 @@ export async function install({ server = false } = {}) {
   const orig = (ORIG = window.fetch.bind(window))
   MODE.server = server
   if (server) {
-    try { const j = await (await orig(`${API}/api/settings`)).json(); Object.assign(SET, { model: j.model, effort: j.effort, has: j.has_key, key_source: j.key_source, sin_estado: !!j.sin_estado }); VIVO_CFG = j.vivo || null } catch { /* sin backend */ }
+    try { const j = await (await orig(`${API}/api/settings`)).json(); Object.assign(SET, { model: j.model, effort: j.effort, has: j.has_key, key_source: j.key_source, sin_estado: !!j.sin_estado, voz: !!j.voz }); VIVO_CFG = j.vivo || null } catch { /* sin backend */ }
     // Versión publicada: el servidor no guarda estado, así que modelo y esfuerzo quedan en este navegador
     if (SET.sin_estado) try { Object.assign(SET, JSON.parse(localStorage.getItem('rito-ia') || '{}')) } catch { /* sin preferencias */ }
   } else refreshSample()
@@ -1346,6 +1346,12 @@ export async function install({ server = false } = {}) {
       const isForm = opts.body instanceof FormData
       return reply(200, await handler(!isForm && opts.body ? JSON.parse(opts.body) : {}, isForm ? opts.body : null, param, vivo.evento()))
     } catch (e) { return reply(400, { detail: e.message }) } finally { vivo.cerrar() }
+  }
+  // Voz de Rito: el servidor convierte el texto en audio (Google Cloud TTS). Sin servidor o sin clave, null
+  window.__ritoVoz = async (texto) => {
+    if (!MODE.server || !SET.voz) return null
+    const r = await orig(`${API}/api/voz`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto }) })
+    return r.ok ? r.blob() : null
   }
   window.__edpStream = async (path, body, onEvent) => {
     const [handler, param] = match('POST', path)
