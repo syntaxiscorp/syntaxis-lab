@@ -6,8 +6,8 @@
 | **Equipo** | Syntaxis Lab |
 | **Hackathon** | Hack CChC 2026 |
 | **Track** | 3: Cadena de valor |
-| **Demo** | https://syntaxis-lab.vercel.app |
-| **App del capataz** | [rito.apk](https://github.com/hack-cchc-2026/syntaxis-lab/releases/download/apk/rito.apk) (Android). En la web: https://syntaxis-lab.vercel.app/?capataz |
+| **Demo** | https://rito.syntaxis.cl |
+| **App del capataz** | [rito.apk](https://github.com/syntaxiscorp/syntaxis-lab/releases/download/apk/rito.apk) (Android). En la web: https://rito.syntaxis.cl/?capataz |
 
 > Confeccionar un estado de pago (EDP) cuesta 0 horas hombre: las personas solo revisan.
 
@@ -61,7 +61,7 @@ Principios del diseño:
 | Web | React 18, Vite 5 y Tailwind CSS 4 (JavaScript); three.js para el BIM; jsPDF y fflate para el PDF y la carpeta .zip del EDP |
 | App del capataz | Android con Capacitor 9: notificaciones locales, reconocimiento de voz, archivos y compartir |
 | IA | Claude Opus 5.5 de Anthropic: pensamiento adaptativo, esfuerzo configurable, lectura de fotos y PDF, respuestas en streaming |
-| Backend publicado | Funciones de Vercel (Node con el SDK de Anthropic) como puente de streaming a Claude. La API key vive solo en Vercel |
+| Backend publicado | Worker de Cloudflare (Node con el SDK de Anthropic) como puente de streaming a Claude; las mismas funciones de `api/` corren también en Vercel. La API key vive solo en el entorno del despliegue |
 | Tiempo real | Firebase Realtime Database (mensajes de vida corta) entre el teléfono y la web |
 | Versión local | FastAPI (Python) y Docker Compose, con el mismo puente a Claude |
 | Calidad | Vitest, `node --test`, pytest y GitHub Actions (CI y compilación de la APK) |
@@ -69,8 +69,8 @@ Principios del diseño:
 
 ## Probar la demo
 
-1. Abre https://syntaxis-lab.vercel.app. La barra lateral tiene los roles (Capataz, Oficina técnica, Planificación, Mandante, Gerencia, War room) y el escenario de la demo.
-2. En el teléfono, instala la [APK](https://github.com/hack-cchc-2026/syntaxis-lab/releases/download/apk/rito.apk) y elige un capataz:
+1. Abre https://rito.syntaxis.cl. La barra lateral tiene los roles (Capataz, Oficina técnica, Planificación, Mandante, Gerencia, War room) y el escenario de la demo.
+2. En el teléfono, instala la [APK](https://github.com/syntaxiscorp/syntaxis-lab/releases/download/apk/rito.apk) y elige un capataz:
    - Ana Muñoz: Demo 1, falta avance físico.
    - Pedro Soto: Demo 2, faltan documentos.
 
@@ -154,7 +154,7 @@ Para desarrollar el frontend con recarga: `npm run dev` en `frontend/` (puerto 5
 - `frontend/src/index.css` ordena las capas: tema y utilidades de Tailwind, tipografías locales (@fontsource), el tema generado y los estilos de la app.
 - Barra lateral oscura con los roles, encabezados con grilla de plano, botones casi rectos, azul `primary` para acciones y amarillo casco `accent` para destacados. Detalle en `docs/adr/0002-direccion-a-tailwind.md`.
 
-## Publicar en Vercel (web instalable)
+## Publicar en Vercel (alternativa, web instalable)
 
 El repositorio trae `vercel.json`: compila `frontend/` y publica `api/llm.js` y `api/settings.js` como funciones (el mismo puente a Claude del backend Python, sin estado).
 
@@ -184,7 +184,7 @@ Lo que reporta el capataz aparece en vivo en la web. Entre pestañas del mismo e
 
 ## App Android (APK)
 
-`movil/` empaqueta la misma web con Capacitor, pero muestra solo a Rito para el capataz: el chat para marcar avances (fotos, videos, PDF, planillas y notas de voz) y sus tareas del día. La app y la web cargan solo dos capataces, uno por escenario: Ana Muñoz (Demo 1: falta avance físico) y Pedro Soto (Demo 2: faltan documentos). Elegir el capataz cambia el escenario en el teléfono y en la web; arriba se ve el escenario y si la app está sincronizada con la web. Esa misma vista se ve en la web con `?capataz` (por ejemplo https://syntaxis-lab.vercel.app/?capataz). El workflow **APK Android** de GitHub Actions la compila; en develop y main la publica en el release `apk`, así que se baja directo desde el teléfono en `https://github.com/hack-cchc-2026/syntaxis-lab/releases/download/apk/rito.apk`. La app pide Claude a https://syntaxis-lab.vercel.app; para otra URL, define la variable del repositorio `RITO_API_URL` (Settings → Secrets and variables → Actions → Variables) o pásala al lanzar el workflow a mano. En el teléfono, permite instalar apps de origen desconocido para abrir el APK. La versión se ve arriba a la derecha del chat, por ejemplo `v1.2.0 (42)`: el primer número sale de `frontend/package.json` (súbelo con cada entrega) y el de paréntesis es la compilación del workflow; el release `apk` muestra la misma versión en su título. Hay una sola APK y una sola web: cada entrega se mezcla en develop, que publica la web en Vercel y la APK con la misma versión.
+`movil/` empaqueta la misma web con Capacitor, pero muestra solo a Rito para el capataz: el chat para marcar avances (fotos, videos, PDF, planillas y notas de voz) y sus tareas del día. La app y la web cargan solo dos capataces, uno por escenario: Ana Muñoz (Demo 1: falta avance físico) y Pedro Soto (Demo 2: faltan documentos). Elegir el capataz cambia el escenario en el teléfono y en la web; arriba se ve el escenario y si la app está sincronizada con la web. Esa misma vista se ve en la web con `?capataz` (por ejemplo https://rito.syntaxis.cl/?capataz). El workflow **APK Android** de GitHub Actions la compila; en develop y main la publica en el release `apk`, así que se baja directo desde el teléfono en `https://github.com/syntaxiscorp/syntaxis-lab/releases/download/apk/rito.apk`. La app pide Claude a https://rito.syntaxis.cl; para otra URL, define la variable del repositorio `RITO_API_URL` (Settings → Secrets and variables → Actions → Variables) o pásala al lanzar el workflow a mano. En el teléfono, permite instalar apps de origen desconocido para abrir el APK. La versión se ve arriba a la derecha del chat, por ejemplo `v1.2.0 (42)`: el primer número sale de `frontend/package.json` (súbelo con cada entrega) y el de paréntesis es la compilación del workflow; el release `apk` muestra la misma versión en su título. Hay una sola APK y una sola web: cada entrega se mezcla en main, que compila la APK con la misma versión; la web se publica en Cloudflare con `npx wrangler deploy`.
 
 Para compilarla en local (Node 24, JDK 21 y Android SDK): `cd frontend && npm ci && npm run build`, luego `cd ../movil && npm ci && npm run android && cd android && ./gradlew assembleDebug`.
 

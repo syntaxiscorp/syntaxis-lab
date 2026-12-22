@@ -2,15 +2,15 @@ name: APK Android
 
 # Compila la app Android de Rito (Capacitor) y la deja como artefacto descargable del run.
 # La app trae la web adentro y pide Claude a la versión publicada: su URL sale de la entrada api_url
-# o de la variable del repositorio RITO_API_URL; si no hay ninguna, usa https://syntaxis-lab.vercel.app.
+# o de la variable del repositorio RITO_API_URL; si no hay ninguna, usa https://rito.syntaxis.cl.
 # El runner de GitHub ya trae el Android SDK (ANDROID_HOME) con las licencias aceptadas.
 # Hay una sola APK: un push a develop o main la publica en el release "apk", con la misma versión que la web
-# de Vercel. Las ramas feature/** y los PR solo la compilan para revisar que no se rompa.
+# publicada. Las ramas feature/** y los PR solo la compilan para revisar que no se rompa.
 on:
   workflow_dispatch:
     inputs:
       api_url:
-        description: URL de la web publicada en Vercel, sin / al final (ej. https://rito.vercel.app)
+        description: URL de la web publicada, sin / al final (ej. https://rito.syntaxis.cl)
         required: false
   push:
     branches: [develop, main]
@@ -30,7 +30,7 @@ jobs:
     name: APK de depuración
     runs-on: ubuntu-latest
     env:
-      VITE_API_BASE: ${{ inputs.api_url || vars.RITO_API_URL || 'https://syntaxis-lab.vercel.app' }}
+      VITE_API_BASE: ${{ inputs.api_url || vars.RITO_API_URL || 'https://rito.syntaxis.cl' }}
       # La APK es solo Rito para el capataz: chat para marcar avances, sin las demás vistas
       VITE_SOLO_CAPATAZ: '1'
       # Número de compilación: se ve en la app junto a la versión de frontend/package.json y es el versionCode
