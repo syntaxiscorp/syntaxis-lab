@@ -182,21 +182,18 @@ test('CORS solo para la app Android y orígenes configurados', async () => {
   assert.equal(no.headers.get('access-control-allow-origin'), null)
 })
 
-test('settings entrega la clave de Supabase solo si es pública', async () => {
+test('settings entrega en vivo solo una URL de Firebase Realtime Database', async () => {
   const { vivo } = await import('../api/_comun.js')
-  process.env.SUPABASE_URL = 'https://abcdefgh.supabase.co'
-  process.env.SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_prueba'
-  assert.deepEqual(vivo(), { url: 'https://abcdefgh.supabase.co', key: 'sb_publishable_prueba' })
+  process.env.FIREBASE_DATABASE_URL = 'https://rito-demo-default-rtdb.firebaseio.com/'
+  assert.deepEqual(vivo(), { databaseURL: 'https://rito-demo-default-rtdb.firebaseio.com' })
   const r = await GET(new Request('https://rito.example/api/settings'))
-  assert.equal((await r.json()).vivo.key, 'sb_publishable_prueba')
-  process.env.SUPABASE_PUBLISHABLE_KEY = 'sb_secret_no_debe_salir'
+  assert.equal((await r.json()).vivo.databaseURL, 'https://rito-demo-default-rtdb.firebaseio.com')
+  process.env.FIREBASE_DATABASE_URL = 'https://rito-demo-default-rtdb.us-central1.firebasedatabase.app'
+  assert.equal(vivo().databaseURL, 'https://rito-demo-default-rtdb.us-central1.firebasedatabase.app')
+  process.env.FIREBASE_DATABASE_URL = 'https://otro.example.com'
   assert.equal(vivo(), null)
-  const anon = ['x', Buffer.from(JSON.stringify({ role: 'anon' })).toString('base64url'), 'y'].join('.')
-  const servicio = ['x', Buffer.from(JSON.stringify({ role: 'service_role' })).toString('base64url'), 'y'].join('.')
-  process.env.SUPABASE_PUBLISHABLE_KEY = anon
-  assert.equal(vivo().key, anon)
-  process.env.SUPABASE_PUBLISHABLE_KEY = servicio
+  process.env.FIREBASE_DATABASE_URL = 'http://rito-demo.firebaseio.com'
   assert.equal(vivo(), null)
-  delete process.env.SUPABASE_URL
-  delete process.env.SUPABASE_PUBLISHABLE_KEY
+  delete process.env.FIREBASE_DATABASE_URL
+  assert.equal(vivo(), null)
 })

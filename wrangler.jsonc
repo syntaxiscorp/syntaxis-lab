@@ -1,0 +1,22 @@
+// Publicación en Cloudflare Workers: web estática + puente a Claude (/api/*).
+// Compilar antes: npm ci && npm ci --prefix frontend && npm run build --prefix frontend
+// Cuenta: CLOUDFLARE_ACCOUNT_ID en .env (no se versiona) o en el entorno; wrangler la lee de ahí
+// Clave: npx wrangler secret put ANTHROPIC_API_KEY (sin ella, la demo corre en modo simulado)
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rito",
+  "main": "cloudflare/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "frontend/dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    "EDP_MODEL": "claude-opus-5-5",
+    "EDP_EFFORT": "medium"
+  },
+  "routes": [{ "pattern": "rito.syntaxis.cl", "custom_domain": true }],
+  "observability": { "enabled": true }
+}

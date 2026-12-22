@@ -1195,7 +1195,7 @@ ${describirAdjuntos(adj) || 'Sin adjuntos.'}`, { schema: SCHEMA_EV, images: adj.
 // ---------------------------------------------------------------- en vivo entre dispositivos
 const SALA = new URLSearchParams(window.location?.search || '').get('sala') || 'obra-demo'
 const NO_DIFUNDIR = /^\/api\/(settings|state|escenario)/
-const MAX_REALTIME = 240000 // Supabase Realtime acepta mensajes de hasta 256 KB
+const MAX_REALTIME = 2000000 // las reglas de Firebase aceptan mensajes de hasta 3 MB; más pesado va sin fotos
 let VIVO = null, respondiendo = null, alDia = false
 const capatazDe = (chat) => { const [c, t] = String(chat).split('-'); return D.CUADRILLAS.find((x) => x.id === c)?.turnos.find((x) => x.id === t)?.capataz || 'Un capataz' }
 // Texto del aviso en vivo. chats: a qué teléfonos les toca verlo (sin chats lo ven todos);
@@ -1328,10 +1328,10 @@ export async function install({ server = false } = {}) {
     // Versión publicada: el servidor no guarda estado, así que modelo y esfuerzo quedan en este navegador
     if (SET.sin_estado) try { Object.assign(SET, JSON.parse(localStorage.getItem('rito-ia') || '{}')) } catch { /* sin preferencias */ }
   } else refreshSample()
-  // En vivo: entre pestañas siempre; entre dispositivos si la versión publicada entrega Supabase
+  // En vivo: entre pestañas siempre; entre dispositivos si la versión publicada entrega Firebase
   if (typeof document !== 'undefined') {
     VIVO = crearCanales({ sala: SALA, alRecibir: recibir, alCambiarEstado: () => window.dispatchEvent(new Event('edp-refresh')) })
-    if (VIVO_CFG) VIVO.supabase({ ...VIVO_CFG, sala: SALA }).catch(() => { /* sin Realtime: sigue local */ })
+    if (VIVO_CFG?.databaseURL) VIVO.firebase({ ...VIVO_CFG, sala: SALA }).catch(() => { /* sin Firebase: sigue local */ })
     VIVO.enviar({ tipo: 'hola' })
   }
   window.fetch = async (input, opts = {}) => {

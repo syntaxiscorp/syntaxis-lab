@@ -1,7 +1,7 @@
 // Avances en vivo entre dispositivos. La lógica de la demo corre en cada navegador; para que lo que reporta el
 // capataz en la APK aparezca al tiro en la web (y al revés), cada cambio del estado se manda como parche:
-// solo lo nuevo o cambiado, por id. Viaja por Supabase Realtime (broadcast, sin tablas) entre dispositivos y por
-// BroadcastChannel entre pestañas del mismo navegador.
+// solo lo nuevo o cambiado, por id. Viaja por Firebase Realtime Database (mensajes de vida corta) entre
+// dispositivos y por BroadcastChannel entre pestañas del mismo navegador.
 
 const conId = (a) => Array.isArray(a) && a.length > 0 && a.every((x) => x && typeof x === 'object' && 'id' in x)
 const deArrays = (o) =>
@@ -79,7 +79,11 @@ export const desempacar = ({ txt, imgs = [] }) =>
   JSON.parse(txt, (_, v) => (typeof v === 'string' && v.startsWith(MARCA) ? imgs[+v.slice(MARCA.length)] || '' : v))
 export const pesoDe = (p) => p.txt.length + p.imgs.reduce((a, x) => a + x.length, 0)
 
-// Canales: BroadcastChannel siempre; Supabase si /api/settings entrega la URL y la clave publishable
+const VIDA_MS = 30000 // cuánto queda cada mensaje en Firebase antes de que su autor lo borre
+// Las rutas de Realtime Database no aceptan . # $ [ ] /
+export const nombreSala = (sala) => String(sala || 'obra-demo').replace(/[.#$[\]/]/g, '-').slice(0, 64)
+
+// Canales: BroadcastChannel siempre; Firebase Realtime Database si /api/settings entrega su URL
 export function crearCanales({ alRecibir, alCambiarEstado, sala = 'obra-demo' }) {
   const yo = Math.random().toString(36).slice(2, 8)
   const estado = { conectado: false, via: [], yo }
@@ -101,23 +105,44 @@ export function crearCanales({ alRecibir, alCambiarEstado, sala = 'obra-demo' })
       }
     }
   }
-  async function supabase({ url, key, sala }) {
-    const { createClient } = await import('@supabase/supabase-js')
-    const cliente = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
-    const canal = cliente.channel(`rito-${sala}`, { config: { broadcast: { self: false } } })
-    canal.on('broadcast', { event: 'rito' }, ({ payload }) => recibir(payload))
-    canal.subscribe((st) => {
+  // Firebase Realtime Database como canal: cada mensaje se escribe en salas/<sala>/msgs y los demás lo leen al tiro.
+  // No es un registro: el que lo manda lo borra a los pocos segundos (o al desconectarse), así la sala no crece.
+  async function firebase({ databaseURL, sala }) {
+    const { initializeApp } = await import('firebase/app')
+    const db = await import('firebase/database')
+    const app = initializeApp({ databaseURL }, `rito-${yo}`)
+    const base = db.getDatabase(app)
+    const msgs = db.ref(base, `salas/${nombreSala(sala)}/msgs`)
+    // Solo lo que llega desde ahora, medido con la hora del servidor de Firebase y no la del teléfono
+    const desfase = await new Promise((ok) =>
+      db.onValue(db.ref(base, '.info/serverTimeOffset'), (s) => ok(Number(s.val()) || 0), { onlyOnce: true }),
+    )
+    db.onChildAdded(db.query(msgs, db.orderByChild('t'), db.startAt(Date.now() + desfase - 2000)), (s) => {
+      try {
+        recibir(JSON.parse(s.val()?.m))
+      } catch {
+        /* mensaje ajeno o roto: se ignora */
+      }
+    })
+    db.onValue(db.ref(base, '.info/connected'), (s) => {
       const antes = estado.conectado
-      estado.conectado = st === 'SUBSCRIBED'
-      if (estado.conectado && !estado.via.includes('Supabase')) estado.via.push('Supabase')
+      estado.conectado = s.val() === true
+      if (estado.conectado && !estado.via.includes('Firebase')) estado.via.push('Firebase')
       if (estado.conectado !== antes) {
         alCambiarEstado?.(estado)
         if (estado.conectado) enviar({ tipo: 'hola' })
       }
     })
-    salidas.push((m) => canal.send({ type: 'broadcast', event: 'rito', payload: m }))
+    // Va como texto: Realtime Database borra los arreglos vacíos y los parches los necesitan
+    salidas.push((m) => {
+      const nuevo = db.push(msgs)
+      db.onDisconnect(nuevo).remove()
+      db.set(nuevo, { de: yo, t: db.serverTimestamp(), m: JSON.stringify(m) })
+        .then(() => setTimeout(() => db.remove(nuevo).catch(() => {}), VIDA_MS))
+        .catch(() => {})
+    })
   }
-  return { enviar, supabase, estado }
+  return { enviar, firebase, estado }
 }
 
 // Texto de la respuesta de Rito mientras se escribe. Rito contesta un JSON (tarea, avance, respuesta…); de lo que va

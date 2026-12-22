@@ -1,0 +1,23 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "salas": {
+      "$sala": {
+        ".validate": "$sala.length <= 64",
+        "msgs": {
+          ".read": true,
+          ".indexOn": ["t"],
+          "$id": {
+            ".write": true,
+            ".validate": "newData.hasChildren(['de', 't', 'm'])",
+            "de": { ".validate": "newData.isString() && newData.val().length <= 16" },
+            "t": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
+            "m": { ".validate": "newData.isString() && newData.val().length <= 3000000" },
+            "$otro": { ".validate": false }
+          }
+        }
+      }
+    }
+  }
+}

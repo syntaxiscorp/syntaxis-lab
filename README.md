@@ -62,7 +62,7 @@ Principios del diseño:
 | App del capataz | Android con Capacitor 9: notificaciones locales, reconocimiento de voz, archivos y compartir |
 | IA | Claude Opus 5.5 de Anthropic: pensamiento adaptativo, esfuerzo configurable, lectura de fotos y PDF, respuestas en streaming |
 | Backend publicado | Funciones de Vercel (Node con el SDK de Anthropic) como puente de streaming a Claude. La API key vive solo en Vercel |
-| Tiempo real | Supabase Realtime (Broadcast) entre el teléfono y la web |
+| Tiempo real | Firebase Realtime Database (mensajes de vida corta) entre el teléfono y la web |
 | Versión local | FastAPI (Python) y Docker Compose, con el mismo puente a Claude |
 | Calidad | Vitest, `node --test`, pytest y GitHub Actions (CI y compilación de la APK) |
 | Método | Desarrollo guiado por especificaciones con OpenSpec. PRD y SRS en `docs/`, decisiones de arquitectura en `docs/adr/` |
@@ -164,6 +164,14 @@ El repositorio trae `vercel.json`: compila `frontend/` y publica `api/llm.js` y 
 
 La clave vive solo en Vercel; el panel de IA de la versión publicada no acepta claves. Cualquiera con el enlace usa esa clave, así que conviene ponerle un límite de gasto en la consola de Anthropic.
 
+## Publicar en Cloudflare Workers
+
+`wrangler.jsonc` publica la misma web y las mismas funciones de `api/` como un Worker (`cloudflare/worker.js`): los assets salen de `frontend/dist` y `/api/*` pasa por el Worker. Con `nodejs_compat`, las variables y secrets del Worker llegan a `process.env`.
+
+1. Compila: `npm ci && npm ci --prefix frontend && npm run build --prefix frontend`.
+2. Publica: `npx wrangler deploy` (la primera vez, `npx wrangler login`). Si tu usuario tiene varias cuentas de Cloudflare, define `CLOUDFLARE_ACCOUNT_ID` en `.env` (no se versiona) o en el entorno.
+3. Secrets: `npx wrangler secret put ANTHROPIC_API_KEY` y `npx wrangler secret put FIREBASE_DATABASE_URL`.
+
 ## Adjuntos y notas de voz
 
 En el chat del capataz y en "Pregúntale a Rito" se pueden adjuntar fotos, videos, PDF y planillas (.xlsx o .csv), y grabar notas de voz. Claude lee fotos y PDF, pero no escucha audio ni ve video: el video se manda como 4 cuadros, la planilla se convierte a texto en el navegador y la nota de voz se transcribe en el teléfono (dictado de Chrome en la web; reconocedor de voz del sistema en la APK). La versión publicada en Vercel acepta hasta 4,5 MB por mensaje.
@@ -172,7 +180,7 @@ En el chat del capataz y en "Pregúntale a Rito" se pueden adjuntar fotos, video
 
 En Oficina técnica, el panel **Validación del EDP** lo arma el código, no el modelo: revisa por partida precio × cantidad, que cuadre con el avance de las tareas, el acumulado contra lo contratado, la evidencia y los documentos que exige la BMP, y en el total el reajuste, las retenciones, el anticipo y los documentos del mandante. Cada partida queda lista, observada o bloqueada. Los documentos que faltan se piden a las cuadrillas (Rito les escribe sin montos) o se cargan ahí mismo; Rito revisa que correspondan y estén firmados.
 
-Lo que reporta el capataz aparece en vivo en la web. Entre pestañas del mismo equipo funciona siempre; entre el teléfono y otro computador usa Supabase Realtime (Broadcast, sin tablas). Para activarlo, agrega en Vercel `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` (la clave pública `sb_publishable_…`; la clave secreta nunca se usa) y vuelve a desplegar. Todos los que abren la misma sala comparten la obra; la sala por defecto es `obra-demo` y se cambia con `?sala=otra`. Cuando está conectado, el encabezado muestra **En vivo**. El mensaje del capataz sale apenas lo manda, sin esperar la respuesta de Rito; mientras Rito piensa, la web muestra "escribiendo…" con lo que está haciendo y el texto de su respuesta a medida que se escribe.
+Lo que reporta el capataz aparece en vivo en la web. Entre pestañas del mismo equipo funciona siempre; entre el teléfono y otro computador usa Firebase Realtime Database: cada cambio se escribe como mensaje en `salas/<sala>/msgs`, los demás lo leen al tiro y su autor lo borra a los 30 segundos. Para activarlo, define `FIREBASE_DATABASE_URL` (por ejemplo `https://<proyecto>-default-rtdb.firebaseio.com`) en el entorno del despliegue (Vercel, Cloudflare o `.env`) y vuelve a desplegar. La URL es pública; lo que se puede leer y escribir lo limitan las reglas de `database.rules.json` (`firebase deploy --only database`). Todos los que abren la misma sala comparten la obra; la sala por defecto es `obra-demo` y se cambia con `?sala=otra`. Cuando está conectado, el encabezado muestra **En vivo**. El mensaje del capataz sale apenas lo manda, sin esperar la respuesta de Rito; mientras Rito piensa, la web muestra "escribiendo…" con lo que está haciendo y el texto de su respuesta a medida que se escribe.
 
 ## App Android (APK)
 

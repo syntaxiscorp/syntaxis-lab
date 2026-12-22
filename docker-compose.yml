@@ -11,3 +11,4 @@ services:
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - EDP_MODEL=${EDP_MODEL:-claude-opus-5-5}
       - EDP_EFFORT=${EDP_EFFORT:-medium}
+      - FIREBASE_DATABASE_URL=${FIREBASE_DATABASE_URL:-}

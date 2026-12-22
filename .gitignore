@@ -26,3 +26,8 @@ movil/android/
 .pytest_cache/
 
 .DS_Store
+
+# Cloudflare y Firebase (cachés locales de las CLI)
+.wrangler/
+firebase-debug.log
+database-debug.log

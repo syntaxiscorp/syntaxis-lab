@@ -9,6 +9,7 @@ import base64
 import io
 import json
 import os
+import re
 import time
 
 import anthropic
@@ -54,12 +55,13 @@ class Settings:
                 "key_source": self.key_source, "modelos": MODELOS, "esfuerzos": ESFUERZOS, "vivo": vivo()}
 
 
+URL_FIREBASE = re.compile(r"^https://[a-z0-9-]+(\.[a-z0-9-]+\.firebasedatabase\.app|\.firebaseio\.com)$")
+
+
 def vivo() -> dict | None:
-    """Avances en vivo (Supabase Realtime): solo se entrega una clave publishable, nunca la secret."""
-    url, key = os.getenv("SUPABASE_URL", ""), os.getenv("SUPABASE_PUBLISHABLE_KEY", "")
-    if url.startswith("https://") and url.endswith(".supabase.co") and key.startswith("sb_publishable_"):
-        return {"url": url, "key": key}
-    return None
+    """Avances en vivo (Firebase Realtime Database): solo se entrega la URL pública de la base."""
+    url = os.getenv("FIREBASE_DATABASE_URL", "").rstrip("/")
+    return {"databaseURL": url} if URL_FIREBASE.match(url) else None
 
 
 SETTINGS = Settings()

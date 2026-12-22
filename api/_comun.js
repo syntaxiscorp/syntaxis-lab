@@ -34,24 +34,13 @@ export function publico(body = {}) {
   }
 }
 
-// Avances en vivo entre dispositivos (Supabase Realtime). Solo se entrega una clave pública: la publishable
-// (sb_publishable_...) o la anon heredada. Si alguien carga por error la secret, no sale del servidor.
-export function clavePublica(k) {
-  if (typeof k !== 'string' || !k) return false
-  if (k.startsWith('sb_publishable_')) return true
-  try {
-    const carga = JSON.parse(Buffer.from(k.split('.')[1] || '', 'base64url').toString('utf8'))
-    return carga.role === 'anon'
-  } catch {
-    return false
-  }
-}
+// Avances en vivo entre dispositivos (Firebase Realtime Database). Solo se entrega la URL de la base, que es
+// pública: el acceso lo limitan las reglas de database.rules.json. Ninguna credencial de servicio sale del servidor.
+const URL_FIREBASE = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+\.firebasedatabase\.app|\.firebaseio\.com)$/
 
 export function vivo() {
-  const url = process.env.SUPABASE_URL,
-    key = process.env.SUPABASE_PUBLISHABLE_KEY
-  if (!url || !/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url) || !clavePublica(key)) return null
-  return { url, key }
+  const databaseURL = (process.env.FIREBASE_DATABASE_URL || '').replace(/\/+$/, '')
+  return URL_FIREBASE.test(databaseURL) ? { databaseURL } : null
 }
 
 // La app Android (Capacitor) carga la web desde https://localhost y llama a estas funciones desde otro origen
