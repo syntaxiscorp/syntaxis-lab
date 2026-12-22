@@ -15,8 +15,11 @@ build/
 *.tsbuildinfo
 *.apk
 
-# Proyecto Android generado por Capacitor (se crea con npm run android en movil/)
+# Proyectos generados por Capacitor (se crean con npm run android y npm run ios en movil/)
 movil/android/
+movil/ios/
+*.ipa
+*.xcarchive
 
 # Los temas generados desde design/tokens.json sí se versionan
 !design/build/

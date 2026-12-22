@@ -764,8 +764,8 @@ input, select { border-color: var(--color-field); border-radius: var(--radius-sm
 .version { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-xs); line-height: var(--text-xs--line-height); color: var(--color-nav-ink-2); white-space: nowrap }
 #msg-capataz::placeholder { color: var(--color-ink-3) }
 .phone-top .version { margin-left: auto; align-self: flex-start }
-.phone-top .callar { margin-left: auto; flex-shrink: 0 }
-.phone-top .callar + .version { margin-left: 0 }
+.phone-top .callar { margin-left: auto; flex-shrink: 0; min-height: 48px; font-size: var(--text-lg); background: transparent; color: var(--card); border-color: currentColor }
+.phone-top :focus-visible { outline-color: var(--accent) }
 
 /* ------------------------------------------------------------ planificación en vivo */
 .bar .fill.rep { background: var(--amber) }

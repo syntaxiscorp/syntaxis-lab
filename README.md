@@ -59,7 +59,7 @@ Principios del diseño:
 | Capa | Tecnología |
 |---|---|
 | Web | React 18, Vite 5 y Tailwind CSS 4 (JavaScript); three.js para el BIM; jsPDF y fflate para el PDF y la carpeta .zip del EDP |
-| App del capataz | Android con Capacitor 9: notificaciones locales, reconocimiento de voz, archivos y compartir |
+| App del capataz | Android y iOS con Capacitor 9: notificaciones locales, reconocimiento de voz, archivos y compartir |
 | IA | Claude Opus 5.5 de Anthropic: pensamiento adaptativo, esfuerzo configurable, lectura de fotos y PDF, respuestas en streaming |
 | Backend publicado | Worker de Cloudflare (Node con el SDK de Anthropic) como puente de streaming a Claude; las mismas funciones de `api/` corren también en Vercel. La API key vive solo en el entorno del despliegue |
 | Tiempo real | Firebase Realtime Database (mensajes de vida corta) entre el teléfono y la web |
@@ -192,6 +192,17 @@ Lo que reporta el capataz aparece en vivo en la web. Entre pestañas del mismo e
 
 Para compilarla en local (Node 24, JDK 21 y Android SDK): `cd frontend && npm ci && npm run build`, luego `cd ../movil && npm ci && npm run android && cd android && ./gradlew assembleDebug`.
 
+## App iOS (iPhone)
+
+Es la misma app del capataz, con el proyecto iOS generado por Capacitor (`movil/ios/`, no se versiona). `movil/ios.mjs` le pone los permisos (micrófono, dictado, cámara y fotos), el manifiesto de privacidad y la versión. Necesita un Mac con Xcode y Node 24:
+
+```bash
+cd frontend && npm ci && VITE_API_BASE=https://rito.syntaxis.cl VITE_SOLO_CAPATAZ=1 npm run build
+cd ../movil && npm ci && npm run ios && npx cap open ios
+```
+
+En Xcode, elige un simulador o un iPhone conectado y presiona Run. Para un iPhone o TestFlight hay que firmar: agrega la cuenta de Apple Developer en Xcode → Settings → Accounts y genera el proyecto con `APPLE_TEAM_ID=<equipo>`. `RITO_BUILD=<n>` fija el número de compilación, que debe subir en cada envío a TestFlight. Si `movil/ios/` ya existe, bórrala antes de `npm run ios`; si solo cambió la web, basta con `npx cap sync ios`.
+
 ## Pruebas
 
 - `cd frontend && npm test`: recorre el flujo del capataz en modo simulado y falla si a su chat llega un monto, el EDP o la palabra cobro (RF-ROL-07, RF-MOV-11).
@@ -211,7 +222,7 @@ Para compilarla en local (Node 24, JDK 21 y Android SDK): `cd frontend && npm ci
 - `backend/app/data.py`, `engine.py`, `agents.py`: versión Python original del motor y los agentes (de referencia; `seed.json` se genera desde `data.py`).
 - `samples/`: fotos sintéticas de prueba.
 - `api/` y `vercel.json`: funciones de Vercel (puente a Claude) para la versión publicada. `frontend/public/manifest.webmanifest` y `sw.js`: web instalable.
-- `movil/`: app Android con Capacitor (el proyecto `android/` se genera, no se versiona).
+- `movil/`: app Android y iOS con Capacitor (los proyectos `android/` e `ios/` se generan, no se versionan).
 
 Estado en memoria del navegador: recargar la página vuelve al inicio. Para producción: Postgres y almacenamiento de fotos. El sistema anterior con Supabase, login y app Expo quedó en la rama `archivo/sistema-supabase` (ver `docs/adr/0004-demo-rito-local.md`).
 

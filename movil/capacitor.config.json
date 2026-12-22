@@ -6,6 +6,21 @@
     "androidScheme": "https"
   },
   "android": {
+    "backgroundColor": "#F4F6F9",
+    "includePlugins": [
+      "@capacitor-community/speech-recognition",
+      "@capacitor-community/text-to-speech",
+      "@capacitor/filesystem",
+      "@capacitor/local-notifications",
+      "@capacitor/share"
+    ]
+  },
+  "ios": {
     "backgroundColor": "#F4F6F9"
+  },
+  "plugins": {
+    "Keyboard": {
+      "resize": "none"
+    }
   }
 }

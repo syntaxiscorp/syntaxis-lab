@@ -579,10 +579,23 @@ function Phone({ c, tu, chat, draft, setDraft }) {
   const remoto = useEscribiendo(`${c.id}-${tu.id}`)
   const escribe = busy ? { paso: act.pasos.at(-1), parcial: act.parcial } : remoto
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [chat.length, !!escribe, escribe?.paso, escribe?.parcial?.length])
+  // Al abrir el teclado el chat se achica: se vuelve al último mensaje para que no quede tapado
+  const msgs = useRef(null)
+  useEffect(() => {
+    if (!msgs.current || typeof ResizeObserver === 'undefined') return
+    let alto = msgs.current.clientHeight
+    const o = new ResizeObserver(([e]) => {
+      const nuevo = e.target.clientHeight
+      if (nuevo < alto) end.current?.scrollIntoView({ block: 'nearest' })
+      alto = nuevo
+    })
+    o.observe(msgs.current)
+    return () => o.disconnect()
+  }, [])
   useEffect(() => { if (draft) input.current?.focus() }, [draft])
   // Si el capataz le habló con una nota de voz, Rito le responde también con voz (lo mismo que escribe, sin montos)
   const responderConVoz = useRef(null)
-  const [hablando, setHablando] = useState(false)
+  const [hablando, setHablando] = useState('')
   useEffect(() => { alHablar(setHablando); return () => { callar() } }, [])
   useEffect(() => {
     if (responderConVoz.current === null || escribe) return
@@ -627,10 +640,10 @@ function Phone({ c, tu, chat, draft, setDraft }) {
 
   return (
     <div className="phone">
-      <div className="phone-top"><img className="rface" src={POSES[escribe ? 'piensa' : 'saluda'].cara} alt="" /><div><b>Rito, tu amigo de obra</b><small>{escribe ? 'escribiendo…' : hablando ? 'hablando…' : 'en línea'}</small></div>
-        {hablando && <button className="btn sm callar" onClick={() => callar()} aria-label="Detener la voz de Rito"><Icon n="silencio" s={16} /> Callar</button>}
-        {SOLO_CAPATAZ && <Version corta />}</div>
-      <div className="msgs">
+      <div className="phone-top"><img className="rface" src={POSES[escribe ? 'piensa' : 'saluda'].cara} alt="" /><div><b>Rito, tu amigo de obra</b><small>{escribe ? 'escribiendo…' : hablando === 'preparando' ? 'preparando la voz…' : hablando ? 'hablando…' : 'en línea'}</small></div>
+        {hablando && <button className="btn sm callar" onClick={() => callar()} aria-label="Callar a Rito"><Icon n="silencio" s={16} /> Callar</button>}
+        {SOLO_CAPATAZ && !hablando && <Version corta />}</div>
+      <div className="msgs" ref={msgs}>
         {chat.map((m, i) => (
           <React.Fragment key={m.id}>
           {m.fecha && m.fecha !== chat[i - 1]?.fecha && <div className="dia"><span>{diaChat(m.fecha, s.proyecto.hoy)}</span></div>}
@@ -680,7 +693,7 @@ function Phone({ c, tu, chat, draft, setDraft }) {
           <input id="msg-capataz" ref={input} value={draft} placeholder={cerrandoVoz ? 'Transcribiendo…' : 'Escribe un mensaje'} readOnly={cerrandoVoz} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !busy && !cerrandoVoz && send()} />
         </>}
         {!voz.grabando && !draft && !files.length && vozDisponible
-          ? <button className="sendbtn" aria-label="Grabar nota de voz" disabled={busy || cerrandoVoz} onClick={voz.grabar}><Icon n="mic" /></button>
+          ? <button className="sendbtn" aria-label="Grabar nota de voz" disabled={busy || cerrandoVoz} onClick={() => { callar(); voz.grabar() }}><Icon n="mic" /></button>
           : <button className="sendbtn" aria-label={voz.grabando ? 'Enviar nota de voz' : 'Enviar'} disabled={busy || (!draft && !files.length && !voz.grabando)} onClick={() => send()}><Icon n="send" /></button>}
       </div>
     </div>

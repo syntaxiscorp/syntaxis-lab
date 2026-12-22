@@ -1,11 +1,12 @@
 // Notas de voz en los chats. Claude no recibe audio: la nota se transcribe en el mismo teléfono y a Rito le llega
-// el texto. En el navegador se usa el dictado de Chrome (Web Speech API); en la app Android, el reconocedor de voz
+// el texto. En el navegador se usa el dictado de Chrome (Web Speech API); en la app (Android y iOS), el reconocedor de voz
 // del sistema con el plugin de Capacitor. Donde se puede, además se graba el audio para escucharlo en el chat.
 import { useEffect, useRef, useState } from 'react'
 
 const NATIVA = Boolean(window.Capacitor?.isNativePlatform?.())
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition
 const ANDROID = /Android/i.test(navigator.userAgent)
+const IOS = window.Capacitor?.getPlatform?.() === 'ios'
 
 export const vozDisponible =
   NATIVA || Boolean(SR) || Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder)
@@ -56,12 +57,21 @@ function dictadoWeb(onTexto) {
   }
 }
 
-// Dictado en la app Android con el reconocedor del sistema. Android corta tras un silencio: se vuelve a partir
+// El reconocedor de iOS a veces, tras una pausa, empieza de cero dentro del mismo tramo: el texto se acorta de golpe.
+// Una corrección normal casi no cambia el largo; si queda en menos de la mitad es habla nueva, no una corrección.
+export const empezoDeCero = (antes = '', ahora = '') => antes.length >= 12 && ahora.length < antes.length / 2
+
+// Dictado en la app con el reconocedor del sistema. Android corta tras un silencio: se vuelve a partir
 // mientras siga grabando y cada tramo se suma al texto.
 async function dictadoNativo(onTexto) {
   const { SpeechRecognition } = await import('@capacitor-community/speech-recognition')
   const p = await SpeechRecognition.requestPermissions()
-  if (p.speechRecognition !== 'granted') throw new Error('Sin permiso de micrófono. Actívalo en los ajustes de la app.')
+  if (p.speechRecognition !== 'granted')
+    throw new Error(
+      IOS
+        ? 'Falta un permiso para las notas de voz. En Ajustes, Rito, activa Micrófono y Reconocimiento de voz.'
+        : 'Sin permiso de micrófono. Actívalo en los ajustes de la app.',
+    )
   const { available } = await SpeechRecognition.available()
   if (!available) throw new Error('Este teléfono no tiene reconocimiento de voz. Escribe el mensaje.')
   // Cada tramo de habla es una entrada. Un tramo nuevo parte cuando el capataz vuelve a hablar ('started'):
@@ -76,6 +86,7 @@ async function dictadoNativo(onTexto) {
   await SpeechRecognition.addListener('partialResults', (d) => {
     const t = d.matches?.[0]
     if (!t) return
+    if (IOS && empezoDeCero(tramos[i], t)) i = tramos.length
     tramos[i] = t
     onTexto(texto())
   })

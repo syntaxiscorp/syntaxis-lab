@@ -1,24 +1,27 @@
 {
   "name": "rito-movil",
   "private": true,
-  "description": "App Android de Rito: la misma web de frontend/ empaquetada con Capacitor.",
+  "description": "App del capataz (Android y iOS) de Rito: la misma web de frontend/ empaquetada con Capacitor.",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
     "web": "npm --prefix ../frontend ci && npm --prefix ../frontend run build",
-    "android": "cap add android && node permisos.mjs && capacitor-assets generate --android && cap sync android"
+    "android": "cap add android && node permisos.mjs && capacitor-assets generate --android && cap sync android",
+    "ios": "cap add ios && node ios.mjs && capacitor-assets generate --ios && cap sync ios"
   },
   "devDependencies": {
     "@capacitor/android": "^9.2.0",
     "@capacitor/assets": "^4.0.0",
     "@capacitor/cli": "^9.2.0",
-    "@capacitor/core": "^9.2.0"
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.1"
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "^9.0.0",
     "@capacitor-community/text-to-speech": "^9.0.0",
     "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/keyboard": "^9.0.0",
     "@capacitor/local-notifications": "^9.0.1",
     "@capacitor/share": "^9.0.2"
   }
