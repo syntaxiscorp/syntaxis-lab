@@ -17,6 +17,10 @@
     "EDP_MODEL": "claude-opus-5-5",
     "EDP_EFFORT": "medium"
   },
+  // Teléfonos que reciben notificaciones push (api/push.js). Claves de Apple, como secrets: APNS_KEY (archivo .p8),
+  // APNS_KEY_ID y APNS_TEAM_ID
+  "kv_namespaces": [{ "binding": "PUSH" }],
+  "ratelimits": [{ "name": "LIMITE_PUSH", "namespace_id": "3201", "simple": { "limit": 20, "period": 60 } }],
   "routes": [{ "pattern": "rito.syntaxis.cl", "custom_domain": true }],
   "observability": { "enabled": true }
 }

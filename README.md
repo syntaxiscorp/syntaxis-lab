@@ -203,6 +203,8 @@ cd ../movil && npm ci && npm run ios && npx cap open ios
 
 En Xcode, elige un simulador o un iPhone conectado y presiona Run. Para un iPhone o TestFlight hay que firmar: agrega la cuenta de Apple Developer en Xcode → Settings → Accounts y genera el proyecto con `APPLE_TEAM_ID=<equipo>`. `RITO_BUILD=<n>` fija el número de compilación, que debe subir en cada envío a TestFlight. Si `movil/ios/` ya existe, bórrala antes de `npm run ios`; si solo cambió la web, basta con `npx cap sync ios`.
 
+Con la app cerrada, el iPhone recibe un aviso cuando oficina técnica pide documentos, valida o rechaza un avance, o cuando Rito le escribe al capataz (`api/push.js`, ver `docs/adr/0006-push-directo-a-apple.md`). Para activarlo en Cloudflare, crea una clave de Apple Push Notifications service en developer.apple.com y cárgala con `npx wrangler secret put APNS_KEY < AuthKey_<id>.p8`, más `APNS_KEY_ID` y `APNS_TEAM_ID`; el almacén de teléfonos (KV) se crea solo al desplegar.
+
 ## Pruebas
 
 - `cd frontend && npm test`: recorre el flujo del capataz en modo simulado y falla si a su chat llega un monto, el EDP o la palabra cobro (RF-ROL-07, RF-MOV-11).

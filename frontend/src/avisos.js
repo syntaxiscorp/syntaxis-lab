@@ -2,20 +2,39 @@
 // En la APK es una notificación del sistema (plugin de notificaciones locales de Capacitor); en la web,
 // vibración y, si el navegador ya dio permiso y la pestaña no está a la vista, una notificación del navegador.
 const NATIVA = Boolean(window.Capacitor?.isNativePlatform?.())
-let plugin = null
-const cargar = async () => (plugin ||= (await import('@capacitor/local-notifications')).LocalNotifications)
+const IOS = window.Capacitor?.getPlatform?.() === 'ios'
+let conPush = false // el servidor tiene este iPhone registrado: con la app en segundo plano avisa él
+// Entrega el módulo y no el plugin: los plugins de Capacitor responden a cualquier método, también a then(), y una
+// promesa que devuelve el plugin directo no termina nunca
+const cargar = () => import('@capacitor/local-notifications')
 
 // Pide permiso una vez al abrir la app (Android 13 o superior lo exige para mostrar notificaciones)
 export async function prepararAvisos(alTocar) {
   if (!NATIVA) return
   try {
-    const n = await cargar()
+    const { LocalNotifications: n } = await cargar()
     const p = await n.checkPermissions()
     if (p.display !== 'granted') await n.requestPermissions()
     await n.addListener('localNotificationActionPerformed', (a) => alTocar?.(a.notification?.extra?.chat))
+    if (IOS) await prepararPush(alTocar)
   } catch {
     // sin plugin o sin permiso: queda el aviso dentro de la app
   }
+}
+
+// Push de Apple: el aviso llega aunque la app esté cerrada. Lo manda el servidor (api/push.js)
+async function prepararPush(alTocar) {
+  const { PushNotifications } = await import('@capacitor/push-notifications')
+  if ((await PushNotifications.checkPermissions()).receive !== 'granted') return
+  await PushNotifications.addListener('registration', async ({ value }) => {
+    // Al abrir la app el servidor puede no estar detectado todavía: se reintenta un par de veces
+    for (let i = 0; i < 4 && !conPush; i++) {
+      conPush = Boolean(await window.__ritoPush?.({ token: value }))
+      if (!conPush) await new Promise((r) => setTimeout(r, 3000))
+    }
+  })
+  await PushNotifications.addListener('pushNotificationActionPerformed', (a) => alTocar?.(a.notification?.data?.chat))
+  await PushNotifications.register()
 }
 
 export async function avisarCapataz({ titulo, cuerpo, chat }) {
@@ -26,7 +45,8 @@ export async function avisarCapataz({ titulo, cuerpo, chat }) {
   }
   try {
     if (NATIVA) {
-      const n = await cargar()
+      if (conPush && document.hidden) return // ya le llega por push
+      const { LocalNotifications: n } = await cargar()
       await n.schedule({
         notifications: [{ id: Math.floor(Math.random() * 2e9), title: titulo, body: cuerpo, extra: { chat } }],
       })

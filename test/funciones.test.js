@@ -231,3 +231,53 @@ test('voz: manda el texto acotado a Google y devuelve MP3 sin exponer la clave',
     delete process.env.GOOGLE_TTS_KEY
   }
 })
+
+test('push: registra teléfonos y avisa con textos fijos, sin exponer la clave ni los teléfonos', async () => {
+  const { privateKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
+  const p8 = Buffer.from(await crypto.subtle.exportKey('pkcs8', privateKey)).toString('base64')
+  const { POST: push } = await import('../api/push.js')
+  const kv = new Map()
+  const env = {
+    PUSH: {
+      put: async (k, v) => void kv.set(k, v),
+      delete: async (k) => void kv.delete(k),
+      list: async ({ prefix }) => ({ keys: [...kv.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })) }),
+    },
+  }
+  const pedir = (b) => push(new Request('https://rito.example/api/push', { method: 'POST', body: JSON.stringify(b) }), env)
+  const bueno = 'a'.repeat(64),
+    viejo = 'b'.repeat(64)
+  assert.equal((await pedir({ token: bueno, sala: 'obra' })).status, 501)
+  Object.assign(process.env, {
+    APNS_KEY: `-----BEGIN PRIVATE KEY-----\n${p8}\n-----END PRIVATE KEY-----`,
+    APNS_KEY_ID: 'CLAVE12345',
+    APNS_TEAM_ID: 'EQUIPO1234',
+  })
+  const antes = globalThis.fetch
+  const envios = []
+  globalThis.fetch = async (url, opts) => {
+    envios.push({ url, opts })
+    if (url.includes(viejo)) return new Response('{"reason":"Unregistered"}', { status: 410 })
+    // Teléfono con la app instalada desde Xcode: solo lo conoce el servicio de pruebas
+    if (!url.includes('sandbox')) return new Response('{"reason":"BadDeviceToken"}', { status: 400 })
+    return new Response('')
+  }
+  try {
+    assert.equal((await pedir({ token: '../otra', sala: 'obra' })).status, 400)
+    assert.equal((await pedir({ token: bueno, sala: 'obra' })).status, 200)
+    assert.equal((await pedir({ token: viejo, sala: 'obra' })).status, 200)
+    assert.equal((await pedir({ aviso: 'toString', sala: 'obra' })).status, 400)
+    assert.deepEqual(await (await pedir({ aviso: 'pedido', sala: 'otra' })).json(), { enviados: 0, fallidos: 0 })
+    assert.equal(envios.length, 0)
+    const r = await pedir({ aviso: 'pedido', chat: 'c1-dia', sala: 'obra', texto: 'texto ajeno' })
+    const cuerpo = await r.text()
+    assert.deepEqual(JSON.parse(cuerpo), { enviados: 1, fallidos: 1 })
+    assert.ok(!cuerpo.includes(bueno) && !cuerpo.includes(p8))
+    assert.ok(envios.every((e) => !e.opts.body.includes('texto ajeno')))
+    assert.match(envios[0].opts.headers.authorization, /^bearer [\w-]+\.[\w-]+\.[\w-]{86}$/)
+    assert.deepEqual([...kv.keys()], [`tel:obra:${bueno}`])
+  } finally {
+    globalThis.fetch = antes
+    for (const k of ['APNS_KEY', 'APNS_KEY_ID', 'APNS_TEAM_ID']) delete process.env[k]
+  }
+})

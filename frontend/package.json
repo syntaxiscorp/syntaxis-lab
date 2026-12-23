@@ -1,7 +1,7 @@
 {
   "name": "rito",
   "private": true,
-  "version": "1.7.3",
+  "version": "1.7.4",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,6 +16,7 @@
     "@capacitor/core": "^9.2.0",
     "@capacitor/filesystem": "^9.0.0",
     "@capacitor/local-notifications": "^9.0.1",
+    "@capacitor/push-notifications": "^9.0.3",
     "@capacitor/share": "^9.0.2",
     "@fontsource/ibm-plex-sans": "^5.3.1",
     "@fontsource/ibm-plex-sans-condensed": "^5.3.1",

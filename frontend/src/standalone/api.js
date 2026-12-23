@@ -1200,9 +1200,11 @@ let VIVO = null, respondiendo = null, alDia = false
 const capatazDe = (chat) => { const [c, t] = String(chat).split('-'); return D.CUADRILLAS.find((x) => x.id === c)?.turnos.find((x) => x.id === t)?.capataz || 'Un capataz' }
 // Texto del aviso en vivo. chats: a qué teléfonos les toca verlo (sin chats lo ven todos);
 // texto_capataz: lo mismo dicho al capataz en su propio teléfono. Nunca lleva montos.
-function describirCambio(ops) {
+// push: qué notificación les llega a los teléfonos con la app cerrada (los textos están en api/push.js).
+// base: el estado antes del cambio
+function describirCambio(ops, base = S) {
   const enChats = ops.filter((o) => o.k === 'chats').map((o) => {
-    const viejos = new Set((S.chats[o.sub] || []).map((m) => String(m.id)))
+    const viejos = new Set((base.chats[o.sub] || []).map((m) => String(m.id)))
     return { chat: o.sub, nuevos: o.up.filter((x) => !viejos.has(String(x.id))) }
   })
   for (const { chat, nuevos } of enChats) {
@@ -1215,25 +1217,25 @@ function describirCambio(ops) {
     // Detalle por chat para la notificación del teléfono (solo nombres de documentos y tareas, sin montos)
     const detalle = enChats.filter((c) => pedidos.includes(c.chat)).map((c) => ({ chat: c.chat, capataz: capatazDe(c.chat),
       documentos: c.nuevos.filter((x) => x.tipo === 'pedido').flatMap((x) => (x.pedidos || []).map((d) => d.documento)) }))
-    return { texto: `Oficina técnica pidió documentos a ${a}`, texto_capataz: 'Oficina técnica te pidió documentos', chats: pedidos, pedido: detalle }
+    return { texto: `Oficina técnica pidió documentos a ${a}`, texto_capataz: 'Oficina técnica te pidió documentos', chats: pedidos, pedido: detalle, push: 'pedido' }
   }
   // Oficina técnica validó o rechazó un avance que estaba por revisar: se le avisa al capataz en su teléfono
   const evs = ops.find((o) => o.k === 'evidencias')?.up || []
-  const revisada = evs.find((x) => ['validada', 'rechazada'].includes(x.estado) && S.evidencias.find((y) => y.id === x.id)?.estado === 'pendiente')
+  const revisada = evs.find((x) => ['validada', 'rechazada'].includes(x.estado) && base.evidencias.find((y) => y.id === x.id)?.estado === 'pendiente')
   if (revisada) {
     const ok = revisada.estado === 'validada'
     return { texto: ok ? 'Oficina técnica validó un avance' : 'Oficina técnica rechazó un avance',
-      texto_capataz: ok ? 'El supervisor validó tu avance' : 'El supervisor no validó tu avance: el motivo está en el chat', chats: revisada.chat ? [revisada.chat] : undefined }
+      texto_capataz: ok ? 'El supervisor validó tu avance' : 'El supervisor no validó tu avance: el motivo está en el chat', chats: revisada.chat ? [revisada.chat] : undefined, push: revisada.estado }
   }
-  const st = ops.find((o) => o.k === 'steps')?.up.find((x) => { const a = S.steps.find((y) => y.id === x.id); return a && a.avance !== x.avance })
+  const st = ops.find((o) => o.k === 'steps')?.up.find((x) => { const a = base.steps.find((y) => y.id === x.id); return a && a.avance !== x.avance })
   if (st) return { texto: `Avance al ${Math.round(st.avance * 100)}%: ${st.nombre}` }
   // Rito le contestó al capataz (su mensaje ya había llegado antes, al tiro)
-  const respondio = enChats.find((c) => c.nuevos.some((x) => x.de === 'agente') && S.chats[c.chat]?.at(-1)?.de === 'capataz')
+  const respondio = enChats.find((c) => c.nuevos.some((x) => x.de === 'agente') && base.chats[c.chat]?.at(-1)?.de === 'capataz')
   const ev = evs[0]
   if (respondio) return { texto: ev?.estado === 'pendiente' ? `Rito anotó el reporte de ${capatazDe(respondio.chat)}: queda por validar` : `Rito le respondió a ${capatazDe(respondio.chat)}`, chats: [respondio.chat] }
   if (ev) return { texto: 'Llegó una evidencia nueva', chats: ev.chat ? [ev.chat] : undefined }
   const escritos = enChats.filter((c) => c.nuevos.length).map((c) => c.chat)
-  if (escritos.length) return { texto: `Rito le escribió a ${escritos.length === 1 ? capatazDe(escritos[0]) : `${escritos.length} capataces`}`, texto_capataz: 'Rito te escribió', chats: escritos }
+  if (escritos.length) return { texto: `Rito le escribió a ${escritos.length === 1 ? capatazDe(escritos[0]) : `${escritos.length} capataces`}`, texto_capataz: 'Rito te escribió', chats: escritos, push: 'mensaje' }
   return { texto: 'Se actualizó la obra' }
 }
 function avisar(aviso) {
@@ -1257,8 +1259,15 @@ function difundir(antes, ruta) {
   if (ruta === '/api/reset') return VIVO.enviar({ tipo: 'reset', escenario: ESCENARIO })
   copiarIwp()
   const ops = parche(antes, S)
-  if (ops.length) VIVO.enviar({ tipo: 'parche', p: paquete(ops) })
+  if (!ops.length) return
+  VIVO.enviar({ tipo: 'parche', p: paquete(ops) })
+  if (ES_CAPATAZ) return
+  const de = (k) => (antes[k] === undefined ? undefined : JSON.parse(antes[k]))
+  const a = describirCambio(ops, { chats: de('chats') || {}, evidencias: de('evidencias') || [], steps: de('steps') || [] })
+  if (a.push) window.__ritoPush?.({ aviso: a.push, chat: a.chats?.[0] })
 }
+// El teléfono del capataz no se avisa a sí mismo: el push sale de lo que hace oficina técnica
+const ES_CAPATAZ = Boolean(window.Capacitor?.isNativePlatform?.()) || new URLSearchParams(window.location?.search || '').has('capataz')
 // Lo que hace una ruta mientras corre. Sin esto, los otros dispositivos se enteraban recién cuando Claude terminaba
 // de responder: ahora el mensaje del capataz sale al tiro ({type:'vivo', chat}) y, mientras Rito piensa, viajan
 // sus pasos y el texto de su respuesta a medida que se escribe; el cambio completo sale al final, como antes.
@@ -1352,6 +1361,12 @@ export async function install({ server = false } = {}) {
     if (!MODE.server || !SET.voz) return null
     const r = await orig(`${API}/api/voz`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto }) })
     return r.ok ? r.blob() : null
+  }
+  // Notificaciones push: registrar este teléfono ({ token }) o avisar a los de la sala ({ aviso, chat })
+  window.__ritoPush = async (datos) => {
+    if (!MODE.server) return false
+    const opts = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...datos, sala: SALA }) }
+    return orig(`${API}/api/push`, opts).then((r) => r.ok, () => false)
   }
   window.__edpStream = async (path, body, onEvent) => {
     const [handler, param] = match('POST', path)

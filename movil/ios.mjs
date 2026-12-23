@@ -3,6 +3,7 @@
 // - solo iPhone, vertical y en español, como la usa el capataz en obra;
 // - manifiesto de privacidad que Apple exige por el plugin de archivos;
 // - el teclado achica la vista en vez de taparla (el plugin de teclado solo quita la barra que flota encima);
+// - notificaciones push: permiso de la app (entitlement) y entrega del identificador del teléfono al plugin;
 // - versión: la de frontend/package.json y el número de compilación (RITO_BUILD), igual que en la APK;
 // - equipo de Apple con que se firma (APPLE_TEAM_ID, opcional: en el simulador no hace falta).
 import { execFileSync } from 'node:child_process'
@@ -52,6 +53,33 @@ const conTeclado = swift.replace(/\.ignoresSafeArea\((\.container)?\)/, '.ignore
 if (!conTeclado.includes('.ignoresSafeArea(.container)')) throw new Error('App.swift ya no usa ignoresSafeArea')
 writeFileSync(vista, conTeclado)
 
+const delegado = new URL('App/AppDelegate.swift', app)
+const antes = readFileSync(delegado, 'utf8')
+if (!antes.includes('capacitorDidRegisterForRemoteNotifications')) {
+  const fin = antes.lastIndexOf('}')
+  writeFileSync(
+    delegado,
+    `${antes.slice(0, fin)}
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        NotificationCenter.default.post(name: .capacitorDidRegisterForRemoteNotifications, object: deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        NotificationCenter.default.post(name: .capacitorDidFailToRegisterForRemoteNotifications, object: error)
+    }
+}
+`,
+  )
+}
+// Xcode cambia "development" por "production" solo, al exportar para TestFlight o App Store
+writeFileSync(
+  new URL('App/App.entitlements', app),
+  `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>aps-environment</key><string>development</string></dict></plist>
+`,
+)
+
 const { version } = JSON.parse(readFileSync(new URL('../frontend/package.json', import.meta.url), 'utf8'))
 const build = Number.parseInt(process.env.RITO_BUILD, 10) || 1
 const equipo = process.env.APPLE_TEAM_ID || ''
@@ -67,6 +95,11 @@ const cambiar = (de, a) => {
 cambiar(/MARKETING_VERSION = [^;]+;/g, `MARKETING_VERSION = ${version};`)
 cambiar(/CURRENT_PROJECT_VERSION = [^;]+;/g, `CURRENT_PROJECT_VERSION = ${build};`)
 cambiar(/TARGETED_DEVICE_FAMILY = [^;]+;/g, 'TARGETED_DEVICE_FAMILY = 1;')
+if (!p.includes('CODE_SIGN_ENTITLEMENTS'))
+  cambiar(
+    /CODE_SIGN_STYLE = Automatic;/g,
+    'CODE_SIGN_ENTITLEMENTS = App/App.entitlements;\n\t\t\t\tCODE_SIGN_STYLE = Automatic;',
+  )
 if (equipo) {
   p = p.replace(/\s*DEVELOPMENT_TEAM = [^;]*;/g, '')
   cambiar(/CODE_SIGN_STYLE = Automatic;/g, `CODE_SIGN_STYLE = Automatic;\n\t\t\t\tDEVELOPMENT_TEAM = ${equipo};`)
