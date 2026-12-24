@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { fecha, pct } from './lib.js'
+import { pct } from './lib.js'
+import BimFotos from './BimFotos.jsx'
+import { piezasMontadas } from './elementos.js'
+import { llego } from './Respaldos.jsx'
 
 // Visor BIM de ejemplo: un modelo procedural (ficticio) de la planta, donde cada elemento
 // pertenece a un IWP. Al pasar sobre un nivel AWP (CWA, CWP o IWP) se aísla en el modelo.
@@ -14,8 +17,15 @@ const CAMARA = 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'
 const Camara = ({ s = 14 }) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d={CAMARA} /></svg>
 const estadoDe = (i) => (i.fisico >= 0.999 ? 'hecho' : i.programado - i.fisico > 0.15 ? 'atraso' : i.fisico > 0 ? 'curso' : 'nada')
 
+// Vista "según las fotos": montado, por montar y lo que nadie ha fotografiado o falta confirmar
+const MONTAJE = {
+  si: { ...ESTADOS.hecho, label: 'Montado, se ve en la foto' },
+  no: { color: 0x5b8def, css: '#5b8def', label: 'Falta montar', opacity: 0.35 },
+  sin: { ...ESTADOS.nada, label: 'Sin confirmar con foto' },
+}
+
 // Geometría por IWP: lista de cajas [x, y, z, ancho, alto, largo, rotZ?] en metros
-function piezas(id, partida, k) {
+export function piezas(id, partida, k) {
   const B = []
   const col = (x, z, h = 6) => B.push([x, h / 2, z, 0.4, h, 0.4])
   const viga = (x1, x2, y, z) => B.push([(x1 + x2) / 2, y, z, Math.abs(x2 - x1), 0.35, 0.3])
@@ -51,13 +61,20 @@ function piezas(id, partida, k) {
 }
 
 // fotos: { [iwp]: [{ url, step, capataz, fecha, hora }] } con lo que mandaron los capataces; onFoto(url, texto) la abre
-export default function Bim({ rollup, cwas, partidas, fotos = {}, onFoto }) {
+export default function Bim({ rollup, cwas, partidas, fotos = {}, onFoto, montaje = [], run, ver }) {
   const host = useRef(null)
   const api = useRef(null)
   const [foco, setFoco] = useState(null) // { tipo, id }
   const [fijo, setFijo] = useState(null)
   const [tip, setTip] = useState(null)
   const [error, setError] = useState('')
+  const [modo, setModo] = useState('avance')
+  const [listo, setListo] = useState(0)
+  const [elegida, setElegida] = useState(null)
+  const [encima, setEncima] = useState(0)
+  // Desde "Por confirmar" se abre un paquete directo, con los colores de las fotos
+  useEffect(() => { if (ver) { setFijo({ tipo: 'iwp', id: ver.id }); setModo('fotos') } }, [ver])
+  useEffect(() => { setElegida(null); setEncima(0) }, [fijo?.id])
   const iwps = useMemo(() => Object.values(rollup.iwp), [rollup])
   const conFotos = Object.keys(fotos).filter((k) => fotos[k]?.length && rollup.iwp[k]).sort().join()
 
@@ -84,15 +101,16 @@ export default function Bim({ rollup, cwas, partidas, fotos = {}, onFoto }) {
         suelo.rotation.x = -Math.PI / 2; suelo.position.set(50, -0.01, 12); scene.add(suelo)
         for (const [x, w] of [[12, 44], [77, 52]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(w, 0.2, 44), new THREE.MeshStandardMaterial({ color: 0xc4c9c6 })); l.position.set(x, 0.1, 12); scene.add(l) }
 
-        const mats = {}, meshes = []
+        const mats = {}, faltan = {}, porIwp = {}, meshes = []
         const box = new THREE.BoxGeometry(1, 1, 1)
         iwps.forEach((i, k) => {
           const m = new THREE.MeshStandardMaterial({ color: ESTADOS[estadoDe(i)].color, roughness: 0.6, metalness: 0.2, transparent: true, opacity: 1 })
           mats[i.id] = m
+          faltan[i.id] = m.clone(); porIwp[i.id] = []
           for (const [x, y, z, w, h, l, rz] of piezas(i.id, i.partida, k)) {
             const mesh = new THREE.Mesh(box, m)
             mesh.position.set(x, y, z); mesh.scale.set(w, h, l); if (rz) mesh.rotation.z = rz
-            mesh.userData.iwp = i.id; scene.add(mesh); meshes.push(mesh)
+            mesh.userData.iwp = i.id; scene.add(mesh); meshes.push(mesh); porIwp[i.id].push(mesh)
           }
         })
         // Marca sobre cada IWP con fotos de terreno: un alfiler con el color primario de la marca
@@ -137,9 +155,21 @@ export default function Bim({ rollup, cwas, partidas, fotos = {}, onFoto }) {
           controls.update(); renderer.render(scene, camera); raf = requestAnimationFrame(loop)
         }
         loop()
+        const base = {}
         api.current = {
+          // Colores: por avance, o por lo que se ve montado en las fotos
+          pintar(modo, montaje) {
+            for (const i of iwps) {
+              const m = modo === 'fotos' && montaje.find((x) => x.id === i.id && x.estado === 'marcado')
+              const si = m && piezasMontadas(i.id, m.grupos.map((g) => g.montados))
+              mats[i.id].color.setHex(modo !== 'fotos' ? ESTADOS[estadoDe(i)].color : m ? MONTAJE.si.color : MONTAJE.sin.color)
+              faltan[i.id].color.setHex(MONTAJE.no.color)
+              base[i.id] = MONTAJE.no.opacity
+              porIwp[i.id].forEach((mesh, k) => { mesh.material = si && !si[k] ? faltan[i.id] : mats[i.id] })
+            }
+          },
           aislar(ids) {
-            for (const [id, m] of Object.entries(mats)) { const on = !ids || ids.includes(id); m.opacity = on ? 1 : 0.1; m.depthWrite = on; m.emissive.setHex(ids && on ? 0x1a1a1a : 0) }
+            for (const [id, m] of Object.entries(mats)) { const on = !ids || ids.includes(id); m.opacity = on ? 1 : 0.1; m.depthWrite = on; m.emissive.setHex(ids && on ? 0x1a1a1a : 0); faltan[id].opacity = on ? base[id] ?? 1 : 0.05; faltan[id].depthWrite = false }
             for (const p of pins) p.visible = !ids || ids.includes(p.userData.iwp)
             if (ids) {
               const bb = new THREE.Box3(); meshes.filter((m) => ids.includes(m.userData.iwp)).forEach((m) => bb.expandByObject(m))
@@ -147,7 +177,8 @@ export default function Bim({ rollup, cwas, partidas, fotos = {}, onFoto }) {
             } else { target = new THREE.Vector3(50, 3, 12); camTo = new THREE.Vector3(40, 48, 72) }
           },
         }
-        cleanup = () => { cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); renderer.dispose(); box.dispose(); bola.dispose(); palo.dispose(); matPin.dispose(); Object.values(mats).forEach((m) => m.dispose()); el.innerHTML = '' }
+        setListo((n) => n + 1)
+        cleanup = () => { cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); renderer.dispose(); box.dispose(); bola.dispose(); palo.dispose(); matPin.dispose(); [...Object.values(mats), ...Object.values(faltan)].forEach((m) => m.dispose()); el.innerHTML = '' }
       } catch (e) { setError('Este navegador no pudo abrir el visor 3D.') }
     })()
     return () => { dead = true; cleanup() }
@@ -156,10 +187,11 @@ export default function Bim({ rollup, cwas, partidas, fotos = {}, onFoto }) {
   const activo = fijo || foco
   useEffect(() => {
     if (!api.current) return
+    api.current.pintar(modo, montaje)
     if (!activo) return api.current.aislar(null)
     const ids = activo.tipo === 'iwp' ? [activo.id] : activo.tipo === 'cwp' ? rollup.cwp[activo.id].iwps : rollup.cwa[activo.id].cwps.flatMap((c) => rollup.cwp[c].iwps)
     api.current.aislar(ids)
-  }, [activo, rollup])
+  }, [activo, rollup, modo, montaje, listo])
 
   const nodo = (tipo, id) => ({
     onMouseEnter: () => setFoco({ tipo, id }), onMouseLeave: () => setFoco(null), onFocus: () => setFoco({ tipo, id }), onBlur: () => setFoco(null),
@@ -168,9 +200,15 @@ export default function Bim({ rollup, cwas, partidas, fotos = {}, onFoto }) {
   })
   const t = tip && rollup.iwp[tip.id]
   const fijoIwp = fijo?.tipo === 'iwp' ? fijo.id : null
-  const tira = (fijoIwp && fotos[fijoIwp]) || []
+  const tira = ((fijoIwp && fotos[fijoIwp]) || []).filter((f) => !f.doc).slice(-6).reverse()
+  const foto = Math.min(elegida ?? 0, Math.max(tira.length - 1, 0))
   return (
     <div className="bim">
+      <div className="bim-modo" role="group" aria-label="Colorear el modelo según">
+        <button className="btn sm" aria-pressed={modo === 'avance'} onClick={() => setModo('avance')}>Según el avance</button>
+        <button className="btn sm" aria-pressed={modo === 'fotos'} onClick={() => setModo('fotos')}>Según las fotos</button>
+        <small className="muted">Modelo de ejemplo, ficticio. Elige un paquete en la lista para ver sus fotos. Arrastra el modelo para girarlo.</small>
+      </div>
       <div className="bim-tree" aria-label="Árbol AWP">
         {cwas.map((a) => {
           const ca = rollup.cwa[a.id]
@@ -191,20 +229,16 @@ export default function Bim({ rollup, cwas, partidas, fotos = {}, onFoto }) {
       </div>
       <div className="bim-view">
         <div ref={host} className="bim-canvas" />
+        {encima > 0 && llego(tira[foto]?.url) && <img className="bim-sobre" src={tira[foto].url} alt="" style={{ opacity: encima / 100 }} />}
         {error && <p className="bim-err">{error}</p>}
         {t && <div className="bim-tip" style={{ left: tip.x + 14, top: tip.y + 14 }}><b>{t.id} · {t.nombre}</b><small>{partidas.find((p) => p.codigo === t.partida)?.descripcion} · {t.cwp}</small><small>Avance {pct(t.fisico)} · programado {pct(t.programado)} · {ESTADOS[estadoDe(t)].label}</small>{fotos[t.id]?.length > 0 && <small className="bim-tip-foto"><Camara s={13} /> {fotos[t.id].length} {fotos[t.id].length === 1 ? 'foto' : 'fotos'} de terreno: haz clic para verlas</small>}</div>}
-        <div className="bim-leg">{Object.values(ESTADOS).map((e) => <span key={e.label}><i style={{ background: e.css }} />{e.label}</span>)}</div>
-        <small className="bim-help">Modelo de ejemplo, ficticio. Pasa el mouse por el árbol AWP para aislar un área, un paquete o un IWP; haz clic para dejarlo fijo y ver sus fotos de terreno. Arrastra para girar y usa la rueda para acercar.</small>
+        <div className="bim-leg">{Object.values(modo === 'fotos' ? MONTAJE : ESTADOS).map((e) => <span key={e.label}><i style={{ background: e.css }} />{e.label}</span>)}</div>
+        {tira.length > 0 && <label className="bim-encima">
+          <span>Foto sobre el modelo: súbela y gira el modelo hasta que calce</span>
+          <input type="range" min={0} max={90} step={5} value={encima} onChange={(e) => setEncima(Number(e.target.value))} aria-valuetext={encima ? `${encima}% visible` : 'sin foto encima'} />
+        </label>}
       </div>
-      {tira.length > 0 && (
-        <div className="bim-fotos" role="region" aria-label={`Fotos de terreno de ${fijoIwp}`}>
-          <b><Camara /> Fotos de terreno · {fijoIwp}</b>
-          <div>{tira.slice(-6).reverse().map((f, k) => {
-            const texto = `${f.step} · ${f.capataz} · ${fecha(f.fecha)} ${f.hora || ''}${f.texto ? ` · «${f.texto}»` : ''}`
-            return <button key={k} className="thumb" title={texto} onClick={() => onFoto?.(f.url, texto)}><img src={f.url} alt={`Foto de ${f.capataz}: ${f.step}`} /></button>
-          })}</div>
-          <small className="muted">{tira.length > 6 ? `Las 6 más recientes de ${tira.length}. ` : ''}Haz clic en una para verla en grande.</small>
-        </div>)}
+      {tira.length > 0 && <BimFotos iwp={rollup.iwp[fijoIwp]} fotos={tira} elegida={foto} onElegir={setElegida} enfocar={ver?.id === fijoIwp ? ver : null} montaje={montaje.find((m) => m.id === fijoIwp)} onFoto={onFoto} run={run} />}
     </div>
   )
 }

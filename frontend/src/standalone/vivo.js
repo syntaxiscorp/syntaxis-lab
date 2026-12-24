@@ -63,13 +63,13 @@ export function aplicarParche(s, ops) {
   return s
 }
 
-// Las fotos (data URL) se mandan una sola vez aunque aparezcan en el chat y en la evidencia
+// Las fotos y los PDF (data URL) se mandan una sola vez aunque aparezcan en el chat y en la evidencia
 const MARCA = '\u0000img'
 export function empacar(obj) {
   const imgs = [],
     idx = new Map()
   const txt = JSON.stringify(obj, (_, v) => {
-    if (typeof v !== 'string' || !v.startsWith('data:image')) return v
+    if (typeof v !== 'string' || !/^data:(image|application\/pdf)/.test(v)) return v
     if (!idx.has(v)) idx.set(v, imgs.push(v) - 1)
     return MARCA + idx.get(v)
   })
@@ -78,6 +78,41 @@ export function empacar(obj) {
 export const desempacar = ({ txt, imgs = [] }) =>
   JSON.parse(txt, (_, v) => (typeof v === 'string' && v.startsWith(MARCA) ? imgs[+v.slice(MARCA.length)] || '' : v))
 export const pesoDe = (p) => p.txt.length + p.imgs.reduce((a, x) => a + x.length, 0)
+
+// Lo que no cabe en un mensaje viaja después, en otros: mientras tanto queda una marca en su lugar, que se cambia por
+// el archivo cuando llega. Antes, si el estado pesaba mucho, el otro equipo se quedaba sin ninguna foto.
+export function partir(p, max, id = Math.random().toString(36).slice(2, 10)) {
+  if (pesoDe(p) <= max) return { p, extras: [] }
+  const extras = []
+  let queda = max - p.txt.length,
+    peso = 0
+  const imgs = p.imgs.map((x, i) => {
+    if (x.length <= queda) {
+      queda -= x.length
+      return x
+    }
+    if (x.length > max) return ''
+    if (!extras.length || peso + x.length > max) {
+      extras.push({})
+      peso = 0
+    }
+    peso += x.length
+    const marca = `falta:${id}-${i}`
+    extras.at(-1)[marca] = x
+    return marca
+  })
+  return { p: { ...p, imgs }, extras }
+}
+// Pone en su lugar los archivos que llegaron después
+export function completar(x, archivos) {
+  for (const k of Object.keys(x)) {
+    const v = x[k]
+    if (typeof v === 'string') {
+      if (v.startsWith('falta:') && archivos[v]) x[k] = archivos[v]
+    } else if (v && typeof v === 'object') completar(v, archivos)
+  }
+  return x
+}
 
 const VIDA_MS = 30000 // cuánto queda cada mensaje en Firebase antes de que su autor lo borre
 // Las rutas de Realtime Database no aceptan . # $ [ ] /

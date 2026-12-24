@@ -161,6 +161,37 @@ Prioridad: **D** debe, **Db** debería, **P** podría. La columna Change indica 
 | RF-UI-02 | Navegación por rol con cambio de proyecto | D |
 | RF-UI-03 | Asistente IA accesible desde toda la web | Db |
 
+### 3.7 Seguridad en terreno
+
+| ID | Requisito | Verif. |
+|---|---|---|
+| RF-SEG-01 | El capataz avisa un peligro, un casi accidente o una persona lesionada con un botón siempre visible, por voz, texto o foto, también con los lentes | D |
+| RF-SEG-02 | Si hay una persona lesionada, lo primero en pantalla es pedir ayuda. El aviso con botón se registra por regla, sin esperar a la IA | P |
+| RF-SEG-03 | El capataz puede detener una tarea. Mientras está detenida no se ofrece como alternativa y su avance no se valida solo | P |
+| RF-SEG-04 | Una tarea detenida se retoma solo cuando oficina técnica dice qué se hizo y el capataz lo confirma en terreno | P |
+| RF-SEG-05 | Oficina técnica ve cada aviso con gravedad, fotos, responsable e historial | D |
+| RF-SEG-06 | Sin señal, el aviso sale primero que el resto de la cola y la app dice que avise por radio | P |
+| RF-SEG-07 | El capataz ve si su aviso no ha salido, se envió o ya lo vio oficina técnica. Rito nunca dice que llegó sin saberlo | P |
+
+### 3.8 Proyección de la obra
+
+| ID | Requisito | Verif. |
+|---|---|---|
+| RF-PRO-01 | Proyecta el término de cada partida y de la obra con el rendimiento real de cada cuadrilla, con rango probable | P |
+| RF-PRO-02 | Oficina técnica prueba más personas, horas extra o adelantar lo que se cobra antes, y ve el efecto en plazo, costo y estados de pago | P |
+| RF-PRO-03 | El sistema busca el plan de menor costo esperado. Todo lo calcula el código, nunca la IA, y los supuestos están a la vista | P |
+| RF-PRO-04 | Al guardar un plan, los capataces reciben por dónde partir, sin montos | P |
+| RF-PRO-05 | A una cuadrilla con un peligro grave abierto no se le proponen horas extra | P |
+
+### 3.9 Fotos contra el BIM
+
+| ID | Requisito | Verif. |
+|---|---|---|
+| RF-BIM-01 | Un agente compara las fotos de cada paquete con los elementos del modelo y cuenta los montados, con su confianza | D |
+| RF-BIM-02 | Lo dudoso, o lo reportado que no se ve en la foto, lo confirma oficina técnica antes de marcarse | P |
+| RF-BIM-03 | Se ve la foto junto al modelo o encima, y el modelo distingue montado, por montar y sin confirmar | D |
+| RF-BIM-04 | Lo que ve el agente no cambia el avance validado ni el EDP | P |
+
 ## 4. Requisitos no funcionales
 
 | ID | Requisito |

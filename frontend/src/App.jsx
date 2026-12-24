@@ -1,7 +1,16 @@
 import React, { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { registerPlugin } from '@capacitor/core'
 import Md from './Md.jsx'
 import Bim from './Bim.jsx'
+import { AgenteBim } from './BimFotos.jsx'
 import OrgBalkan from './OrgBalkan.jsx'
+import BitacoraTerreno from './BitacoraTerreno.jsx'
+import Respaldos from './Respaldos.jsx'
+import Proyeccion from './Proyeccion.jsx'
+import { useFocoDentro } from './foco.js'
+import { AvisoSeguridad, CasoEnChat, Llamar, SeguridadOficina } from './Seguridad.jsx'
+import { abierto } from './standalone/seguridad.js'
+import LentesEnVivo, { useLentesEnrolados } from './LentesEnVivo.jsx'
 import { avatar, CASCOS } from './avatar.js'
 import { POSES, RITO_LOGO, poseDe } from './rito.js'
 import { VARIABLES, PRESETS, escenario, tornado } from './whatif.js'
@@ -16,6 +25,9 @@ import { activarAvisosSupervisor, avisarCapataz, avisarSupervisor, avisosSupervi
 // En la web se puede ver igual con ?capataz o compilando con VITE_SOLO_CAPATAZ=1.
 const NATIVA = Boolean(window.Capacitor?.isNativePlatform?.())
 const SOLO_CAPATAZ = NATIVA || import.meta.env.VITE_SOLO_CAPATAZ === '1' || new URLSearchParams(window.location.search).has('capataz')
+
+// Prueba de los lentes Meta: solo existe en la app "Rito Lentes" (movil/lentes.mjs)
+const Lentes = NATIVA && window.Capacitor.isPluginAvailable?.('Lentes') ? registerPlugin('Lentes') : null
 
 const Ctx = createContext(null)
 const useApp = () => useContext(Ctx)
@@ -167,15 +179,34 @@ export default function App() {
 
   const run = async (fn) => { setErr(''); try { return await fn() } catch (e) { setErr(e.message) } finally { load() } }
   // Ejecuta un agente mostrando lo que va haciendo: pasos y texto en vivo
-  const runAgent = async (titulo, path, body, onDelta) => {
+  const runAgent = async (titulo, path, body, onDelta, alFallar) => {
     setErr(''); setAct({ titulo, path, pasos: [], chars: 0 })
     try {
       return await stream(path, body, (ev) => {
         if (ev.type === 'step') setAct((a) => a && { ...a, pasos: [...a.pasos, ev.text] })
         if (ev.type === 'delta') { setAct((a) => a && { ...a, chars: ev.text.length, parcial: respuestaParcial(ev.text) }); onDelta?.(ev.text) }
       })
-    } catch (e) { setErr(e.message) } finally { setAct(null); load() }
+    } catch (e) { if (alFallar) alFallar(e); else setErr(e.message) } finally { setAct(null); load() }
   }
+
+  // Los reportes del capataz salen por la cola (standalone/cola.js): sin internet esperan ahí y se mandan al volver
+  const mandarDeCola = useRef(null)
+  mandarDeCola.current = async (fd) => {
+    let falla = null
+    await runAgent('El agente de terreno está revisando tu reporte', '/api/evidencia', fd, null, (e) => { falla = e })
+    if (falla) throw falla
+  }
+  useEffect(() => {
+    window.__ritoMandar = (fd) => mandarDeCola.current(fd)
+    const revisar = () => window.__ritoCola.revisar()
+    const alVolver = () => { if (!document.hidden) revisar() }
+    window.addEventListener('online', revisar); window.addEventListener('offline', revisar)
+    document.addEventListener('visibilitychange', alVolver)
+    revisar()
+    // Con algo pendiente o sin señal se prueba seguido: hay redes Wi-Fi sin internet que no avisan cuando vuelve
+    const id = setInterval(() => { const e = window.__ritoCola.estado(); if (!document.hidden && (e.sinSenal || e.pendientes.some((p) => !p.fallo))) revisar() }, 10000)
+    return () => { clearInterval(id); window.removeEventListener('online', revisar); window.removeEventListener('offline', revisar); document.removeEventListener('visibilitychange', alVolver) }
+  }, [])
 
   // Mientras haya pedidos sin respuesta, Rito hace seguimiento solo (recuerda y después escala), en cualquier rol.
   // Lo hace la web; la APK no, para que el recordatorio no salga dos veces
@@ -237,7 +268,7 @@ export default function App() {
             {ROLES.map(([id, l, ic, sub]) => (
               <button key={id} className={rol === id ? 'on' : ''} aria-current={rol === id ? 'page' : undefined} onClick={() => setRol(id)}>
                 <Icon n={ic} /><span><b>{l}</b><small>{sub}</small></span>
-                {id === 'ot' && s.bandeja_total > 0 && <em>{s.bandeja_total}</em>}
+                {id === 'ot' && s.bandeja_total + s.seguridad.filter(abierto).length > 0 && <em>{s.bandeja_total + s.seguridad.filter(abierto).length}</em>}
               </button>
             ))}
           </nav>
@@ -373,14 +404,17 @@ function Capataz() {
   )
 }
 
+// Lo que Rito le lee al oído: solo qué hacer, sin montos (RF-ROL-07)
+const tareasHabladas = (ts) => ts.length ? `Tienes ${ts.length === 1 ? 'una tarea' : `${ts.length} tareas`}. ${ts.slice(0, 3).map((t, i) => `${['Primero', 'Después', 'Y luego'][i]}, ${t.etapa.toLowerCase()} en ${t.iwp_nombre}`).join('. ')}.` : ''
 const reporteDe = (t) => `Terminé: ${t.etapa.toLowerCase()}, ${t.iwp_nombre}`
 function ListaTareas({ tareas, onElegir }) {
   return <>
     <ul className="tasks">{tareas.map((t) => (
-      <li key={t.id}><button onClick={() => onElegir(t)}>
+      <li key={t.id}><button aria-disabled={t.detenida || undefined} onClick={() => !t.detenida && onElegir(t)}>
         <div className="t-top"><b>{t.etapa}</b><span>{pct(t.avance)}</span></div>
         <small>{t.iwp_nombre}</small>
         <Bar v={t.avance} />
+        {t.detenida ? <small className="seg-detenida"><Icon n="alert" s={18} /> <b>Detenida por seguridad.</b> No entres hasta que esté controlada.</small> : <small className="seg-cuidado">{t.cuidado}</small>}
         <small className="muted">Evidencia: {minus(t.evidencia_exigida)}{t.bajo_techo ? ' · se puede hacer con lluvia' : ''}</small>
       </button></li>))}</ul>
     {tareas.length === 0 && <p className="muted">Sin tareas abiertas cerca de hoy.</p>}
@@ -398,11 +432,19 @@ function AppCapataz({ err, setErr }) {
   const c = s.cuadrillas.find((x) => x.id === crew)
   const tu = c.turnos.find((t) => t.id === turno) || c.turnos[0]
   const tareas = s.tareas_hoy[c.id] || []
+  // Los lentes son un panel arriba del chat: mientras está abierto, lo secundario se guarda para dejar espacio
+  const [panel, setPanel] = useState({ abierto: false, microfono: false })
+  useEffect(() => {
+    const o = Lentes?.addListener('panel', setPanel)
+    return () => { o?.then((x) => x.remove()) }
+  }, [])
+  const habladas = tareasHabladas(tareas)
+  useEffect(() => { if (panel.abierto) Lentes.actualizar({ tareas: habladas }) }, [panel.abierto, habladas])
   return (
     <div className="solo">
       <header className="solo-h">
         <label className="solo-quien"><small>Reportas como</small>
-          <select id="sel-capataz" value={key} onChange={(e) => setKey(e.target.value)}>
+          <select id="sel-capataz" value={key} disabled={panel.abierto} title={panel.abierto ? 'Cierra los lentes para cambiar de capataz' : undefined} onChange={(e) => setKey(e.target.value)}>
             {opcionesCapataz(s)}
           </select>
         </label>
@@ -411,13 +453,14 @@ function AppCapataz({ err, setErr }) {
         </button>
       </header>
       {/* Si no está conectada, ni el escenario ni los pedidos de oficina técnica llegan al teléfono */}
-      <div className="solo-demo">
+      {!panel.abierto && <div className="solo-demo">
         {s.escenarios && <b>{s.escenarios[s.escenario].nombre}</b>}
         <span className={'solo-con' + (s.vivo?.conectado ? ' on' : '')} role="status">
           <span className="punto" aria-hidden="true" />{s.vivo?.conectado ? 'Sincronizada con la web' : 'Sin conexión con la web'}
         </span>
-      </div>
-      {s.clima && <p className="solo-clima"><Icon n="rain" s={18} /><span><b>Hoy</b> {s.clima.hoy}. <b>Mañana</b> {s.clima.manana}.</span></p>}
+        {Lentes && <button className="btn solo-lentes" onClick={() => Lentes.abrir({ base: import.meta.env.VITE_API_BASE || '', sala: new URLSearchParams(window.location.search).get('sala') || 'obra-demo', capataz: `${c.id}-${tu.id}`, nombre: tu.capataz, tareas: habladas })}>Usar lentes</button>}
+      </div>}
+      {!panel.abierto && s.clima && <p className="solo-clima"><Icon n="rain" s={18} /><span><b>Hoy</b> {s.clima.hoy}. <b>Mañana</b> {s.clima.manana}.</span></p>}
       <AvisoVivo chat={`${c.id}-${tu.id}`} />
       <PedidosAbiertos chat={`${c.id}-${tu.id}`} onVer={setKey} />
       {err && <div className="banner err" role="alert">{err}<button className="link" onClick={() => setErr('')}>Cerrar</button></div>}
@@ -428,7 +471,7 @@ function AppCapataz({ err, setErr }) {
           <ListaTareas tareas={tareas} onElegir={(t) => { setDraft(reporteDe(t)); setVerTareas(false) }} />
         </section>
       )}
-      <Phone c={c} tu={tu} chat={s.chats[`${c.id}-${tu.id}`]} draft={draft} setDraft={setDraft} />
+      <Phone c={c} tu={tu} chat={s.chats[`${c.id}-${tu.id}`]} draft={draft} setDraft={setDraft} microLentes={panel.microfono} />
       {act && act.path !== '/api/evidencia' && <Activity a={act} />}
     </div>
   )
@@ -568,9 +611,83 @@ function useEscribiendo(chat) {
   return e
 }
 
-function Phone({ c, tu, chat, draft, setDraft }) {
-  const { s, runAgent, act, run } = useApp()
+// Lo que está en la cola de envío y si hay internet
+function useCola() {
+  const [e, setE] = useState(() => window.__ritoCola.estado())
+  useEffect(() => {
+    const f = (x) => setE(x.detail)
+    window.addEventListener('rito-cola', f)
+    setE(window.__ritoCola.estado())
+    return () => window.removeEventListener('rito-cola', f)
+  }, [])
+  return e
+}
+function Pendiente({ p, sinSenal, enviando }) {
+  const [borrar, setBorrar] = useState(false)
+  return (
+    <div className="mrow me">
+      <div className="msg me pendiente">
+        <Adjuntos m={{ adjuntos: p.archivos.map((a) => ({ nombre: a.nombre, tipo: tipoDe({ name: a.nombre, type: a.tipo }) })) }} />
+        {p.texto && <Md text={p.texto} />}
+        {p.seguridad && !enviando && <p className="seg-sinsenal" role="alert"><b>Este aviso todavía no sale.</b> Avisa por radio ahora.</p>}
+        {p.seguridad === 'accidente' && <Llamar />}
+        <p className="pend-estado" role="status">{enviando ? 'Enviando…' : p.fallo ? <><Icon n="alert" s={16} /> No se pudo mandar: {p.fallo}</> : sinSenal ? 'Guardado. Se manda cuando vuelva la señal.' : 'Por enviar'}</p>
+        {!enviando && (borrar ? <>
+          <p className="pend-estado">¿Borrar este reporte? No se puede recuperar.</p>
+          <div className="pend-acc"><button className="btn" onClick={() => setBorrar(false)}>Conservar</button><button className="btn" onClick={() => window.__ritoCola.quitar(p.id)}>Sí, borrar</button></div>
+        </> : <div className="pend-acc">
+          {p.fallo && <button className="btn primary" onClick={() => window.__ritoCola.reintentar(p.id)}>Reintentar</button>}
+          <button className="btn" onClick={() => setBorrar(true)}>No mandar</button>
+        </div>)}
+        <small className="time">{p.hora}</small>
+      </div>
+    </div>
+  )
+}
+
+function Phone({ c, tu, chat, draft, setDraft, microLentes = false }) {
+  const { s, act, run } = useApp()
   const [files, setFiles] = useState([])
+  // Lo que sacó con los lentes queda en el mensaje, igual que una foto del teléfono: falta decir de qué tarea es
+  const [deLentes, setDeLentes] = useState(false)
+  const mandarDeLentes = useRef(null)
+  const alAviso = useRef(null)
+  const [lentesOyen, setLentesOyen] = useState(false)
+  useEffect(() => {
+    const vistos = new Set()
+    const oyen = [
+      Lentes?.addListener('capturas', async ({ id, archivos, voz: v }) => {
+        if (vistos.has(id)) return
+        vistos.add(id)
+        const leer = async (a) => new File([await (await fetch(window.Capacitor.convertFileSrc(a.ruta))).blob()], a.nombre, { type: a.tipo })
+        const rs = await Promise.allSettled(archivos.map(leer))
+        const nuevos = rs.filter((r) => r.status === 'fulfilled').map((r) => r.value)
+        // Con el aviso de peligro abierto, lo que sacan o cuentan los lentes es parte del aviso
+        if (alAviso.current) alAviso.current(nuevos, v)
+        else if (v) await mandarDeLentes.current(nuevos, v)
+        else {
+          setFiles((f) => [...f, ...nuevos])
+          setDeLentes(true)
+        }
+        // Los lentes guardan todo hasta esta confirmación
+        if (nuevos.length === rs.length) await Lentes.recibido({ id })
+        else voz.setError('No se pudo leer una foto o un video de los lentes. Ábrelos de nuevo para volver a mandarlo.')
+      }),
+      // Mientras cuenta algo a los lentes, Rito se calla: su voz quedaría anotada en el reporte
+      Lentes?.addListener('escuchando', ({ si }) => { setLentesOyen(si); if (si) callar() }),
+    ]
+    return () => { oyen.forEach((o) => o?.then((x) => x.remove())) }
+  }, [])
+  const [avisando, setAvisando] = useState(false)
+  const tareas = s.tareas_hoy[c.id] || []
+  const cola = useCola()
+  // El que se está enviando desaparece de acá cuando ya se ve en el chat
+  const pendientes = cola.pendientes.filter((p) => p.chat === `${c.id}-${tu.id}` && !chat.some((m) => m.cola === p.id))
+  const encolar = async (fd) => {
+    const { guardado } = await window.__ritoCola.agregar(fd, new Date().toTimeString().slice(0, 5))
+    if (!guardado) voz.setError('Este teléfono no tiene espacio para guardar el mensaje. No cierres la app hasta que se mande.')
+    window.__ritoCola.vaciar()
+  }
   const voz = useNotaDeVoz()
   const [cerrandoVoz, setCerrandoVoz] = useState(false)
   const end = useRef(null)
@@ -578,7 +695,7 @@ function Phone({ c, tu, chat, draft, setDraft }) {
   const busy = act?.path === '/api/evidencia'
   const remoto = useEscribiendo(`${c.id}-${tu.id}`)
   const escribe = busy ? { paso: act.pasos.at(-1), parcial: act.parcial } : remoto
-  useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [chat.length, !!escribe, escribe?.paso, escribe?.parcial?.length])
+  useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [chat.length, pendientes.length, !!escribe, escribe?.paso, escribe?.parcial?.length])
   // Al abrir el teclado el chat se achica: se vuelve al último mensaje para que no quede tapado
   const msgs = useRef(null)
   useEffect(() => {
@@ -598,12 +715,12 @@ function Phone({ c, tu, chat, draft, setDraft }) {
   const [hablando, setHablando] = useState('')
   useEffect(() => { alHablar(setHablando); return () => { callar() } }, [])
   useEffect(() => {
-    if (responderConVoz.current === null || escribe) return
+    if (responderConVoz.current === null || escribe || lentesOyen) return
     const respuesta = chat.slice(responderConVoz.current).filter((m) => m.de !== 'capataz' && m.texto).at(-1)
     if (!respuesta) return
     responderConVoz.current = null
     hablar(respuesta.texto)
-  }, [chat.length, !!escribe]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [chat.length, !!escribe, lentesOyen]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const send = async (texto = draft) => {
     let audio = null
@@ -611,15 +728,15 @@ function Phone({ c, tu, chat, draft, setDraft }) {
       setCerrandoVoz(true)
       audio = await voz.terminar().finally(() => { setCerrandoVoz(false); input.current?.focus() })
     }
-    if (audio && !audio.texto && !texto && !files.length) { voz.setError('No te entendí. Graba de nuevo más cerca del teléfono o escribe el mensaje.'); return }
+    if (audio && !audio.texto && !texto && !files.length) { voz.setError(cola.sinSenal ? 'Sin internet no puedo pasar tu voz a texto. Escribe el mensaje o manda una foto.' : 'No te entendí. Graba de nuevo más cerca del teléfono o escribe el mensaje.'); return }
     if (!texto && !files.length && !audio) return
     const fd = new FormData()
     fd.append('cuadrilla', c.id); fd.append('turno', tu.id); fd.append('texto', texto)
     files.forEach((f) => fd.append(tipoDe(f) === 'foto' ? 'fotos' : 'adjuntos', f))
     if (audio) { fd.append('audio_texto', audio.texto); fd.append('audio_segundos', audio.segundos); fd.append('audio_url', audio.url) }
     if (audio) { prepararVoz(); responderConVoz.current = chat.length } else { responderConVoz.current = null; callar() }
-    setDraft(''); setFiles([])
-    runAgent('El agente de terreno está revisando tu reporte', '/api/evidencia', fd)
+    setDraft(''); setFiles([]); setDeLentes(false)
+    encolar(fd)
   }
   // Respuesta a un pedido de documentos: la foto o el PDF viaja con la tarea a la que corresponde
   const mandarDocumento = (d) => (e) => {
@@ -630,8 +747,29 @@ function Phone({ c, tu, chat, draft, setDraft }) {
     fd.append('cuadrilla', c.id); fd.append('turno', tu.id); fd.append('pedido', d.step_id)
     fd.append('texto', `Te mando el ${minus(d.documento)} de ${d.nombre}`)
     fs.forEach((f) => fd.append(tipoDe(f) === 'foto' ? 'fotos' : 'adjuntos', f))
-    runAgent('Rito está revisando el documento', '/api/evidencia', fd)
+    encolar(fd)
   }
+  // Reporte hablado desde los lentes: sale al tiro, y Rito contesta en voz alta para no tener que mirar el teléfono
+  mandarDeLentes.current = async (archivos, v) => {
+    const audio = await fetch(window.Capacitor.convertFileSrc(v.ruta)).then((r) => r.blob()).then((b) => URL.createObjectURL(b), () => '')
+    const fd = new FormData()
+    fd.append('cuadrilla', c.id); fd.append('turno', tu.id); fd.append('texto', '')
+    // Las fotos que sacó antes de contarlo ya estaban en el mensaje: van en el mismo reporte
+    const antes = deLentes ? files : []
+    if (antes.length) { setFiles((f) => f.filter((x) => !antes.includes(x))); setDeLentes(false) }
+    ;[...antes, ...archivos].forEach((f) => fd.append(tipoDe(f) === 'foto' ? 'fotos' : 'adjuntos', f))
+    fd.append('audio_texto', v.texto); fd.append('audio_segundos', v.segundos); fd.append('audio_url', audio)
+    responderConVoz.current = chat.length
+    await encolar(fd)
+  }
+  const avisarSeguridad = (datos, texto, fotos) => {
+    setAvisando(false)
+    const fd = new FormData()
+    fd.append('cuadrilla', c.id); fd.append('turno', tu.id); fd.append('texto', texto); fd.append('seguridad', JSON.stringify(datos))
+    fotos.forEach((f) => fd.append(tipoDe(f) === 'foto' ? 'fotos' : 'adjuntos', f))
+    encolar(fd)
+  }
+  const ultimoDelCaso = (m) => chat.findLast((x) => x.caso === m.caso)?.id === m.id
   const abiertos = new Set((s.pedidos || []).filter((p) => p.estado === 'pedido').map((p) => p.step_id))
   const [borrador, setBorrador] = useState(null)
   const elegir = (ev, step_id) => run(() => post('/api/evidencia/elegir', { ev, step_id }))
@@ -640,7 +778,7 @@ function Phone({ c, tu, chat, draft, setDraft }) {
 
   return (
     <div className="phone">
-      <div className="phone-top"><img className="rface" src={POSES[escribe ? 'piensa' : 'saluda'].cara} alt="" /><div><b>Rito, tu amigo de obra</b><small>{escribe ? 'escribiendo…' : hablando === 'preparando' ? 'preparando la voz…' : hablando ? 'hablando…' : 'en línea'}</small></div>
+      <div className="phone-top"><img className="rface" src={POSES[escribe ? 'piensa' : 'saluda'].cara} alt="" /><div><b>Rito, tu amigo de obra</b><small>{escribe ? 'escribiendo…' : hablando === 'preparando' ? 'preparando la voz…' : hablando ? 'hablando…' : cola.sinSenal ? 'sin internet, lo mando después' : 'en línea'}</small></div>
         {hablando && <button className="btn sm callar" onClick={() => callar()} aria-label="Callar a Rito"><Icon n="silencio" s={16} /> Callar</button>}
         {SOLO_CAPATAZ && !hablando && <Version corta />}</div>
       <div className="msgs" ref={msgs}>
@@ -654,6 +792,7 @@ function Phone({ c, tu, chat, draft, setDraft }) {
             <Adjuntos m={m} />
             {m.texto && <Md text={m.texto} />}
             {m.card && <TaskCard k={m.card} />}
+            {m.caso && <CasoEnChat caso={s.seguridad.find((x) => x.id === m.caso)} tareas={tareas} ultimo={ultimoDelCaso(m)} conectado={!s.vivo || s.vivo.conectado} run={run} />}
             {m.cnc && <div className="cnc"><span className="tag warn"><Icon n="rain" s={14} /> Causa registrada: {m.cnc.causa}</span></div>}
             {m.alternativas?.length > 0 && <div className="opts">{m.alternativas.map((a) => (
               <button key={a.step_id} onClick={() => alternativa(m.ev, a.step_id)}><b>{a.nombre}</b><small>{a.motivo}</small></button>))}</div>}
@@ -672,14 +811,17 @@ function Phone({ c, tu, chat, draft, setDraft }) {
           </div>
           </React.Fragment>
         ))}
+        {pendientes.map((p) => <Pendiente key={p.id} p={p} sinSenal={cola.sinSenal} enviando={cola.enviando === p.id} />)}
         {escribe && <div className="mrow bot"><img className="rface" src={POSES.piensa.cara} alt="" /><div className={'msg bot typing' + (escribe.parcial ? ' con-texto' : '')}>
           {escribe.parcial ? <Md text={escribe.parcial} /> : <div className="dots"><i /><i /><i /></div>}
           <small className="muted">{escribe.parcial ? 'Rito está escribiendo…' : escribe.paso || 'Leyendo…'}</small></div></div>}
         <div ref={end} />
       </div>
       {last?.sugerencias?.length > 0 && !busy && <div className="quick sug">{last.sugerencias.map((q) => <button key={q} disabled={cerrandoVoz} onClick={() => send(q)}>{q}</button>)}</div>}
-      <div className="quick">{RAPIDAS.map(([l, t]) => <button key={l} disabled={cerrandoVoz} onClick={() => (t.endsWith('?') ? send(t) : setDraft(t))}>{l}</button>)}</div>
+      {avisando && <AvisoSeguridad tareas={tareas.filter((t) => !t.detenida)} microLentes={microLentes} recibe={alAviso} onMandar={avisarSeguridad} onClose={() => setAvisando(false)} />}
+      <div className="quick"><button className="seg-boton" disabled={cerrandoVoz} onClick={() => { callar(); setAvisando(true) }}><Icon n="alert" s={16} /> Avisar un peligro</button>{RAPIDAS.map(([l, t]) => <button key={l} disabled={cerrandoVoz} onClick={() => (t.endsWith('?') ? send(t) : setDraft(t))}>{l}</button>)}</div>
       <PorEnviar files={files} setFiles={setFiles} />
+      {deLentes && files.length > 0 && !draft && <p className="de-lentes" role="status">Di de qué tarea es: elígela en Tareas o escríbela. Si la mandas así, Rito la busca.</p>}
       {voz.error && <p className="voz-error" role="alert">{voz.error}</p>}
       {borrador && <BorradorDoc d={borrador} onClose={() => setBorrador(null)} />}
       <span className="sr-only" role="status">{cerrandoVoz ? 'Transcribiendo tu nota de voz' : ''}</span>
@@ -693,7 +835,7 @@ function Phone({ c, tu, chat, draft, setDraft }) {
           <input id="msg-capataz" ref={input} value={draft} placeholder={cerrandoVoz ? 'Transcribiendo…' : 'Escribe un mensaje'} readOnly={cerrandoVoz} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !busy && !cerrandoVoz && send()} />
         </>}
         {!voz.grabando && !draft && !files.length && vozDisponible
-          ? <button className="sendbtn" aria-label="Grabar nota de voz" disabled={busy || cerrandoVoz} onClick={() => { callar(); voz.grabar() }}><Icon n="mic" /></button>
+          ? <button className="sendbtn" aria-label={!microLentes ? 'Grabar nota de voz' : lentesOyen ? 'Terminar y mandar lo que cuentas a los lentes' : 'Contar con los lentes lo que hice'} aria-pressed={microLentes ? lentesOyen : undefined} disabled={busy || cerrandoVoz} onClick={() => { callar(); if (microLentes) Lentes.contar(); else voz.grabar() }}><Icon n="mic" /></button>
           : <button className="sendbtn" aria-label={voz.grabando ? 'Enviar nota de voz' : 'Enviar'} disabled={busy || (!draft && !files.length && !voz.grabando)} onClick={() => send()}><Icon n="send" /></button>}
       </div>
     </div>
@@ -926,17 +1068,34 @@ function Oficina() {
   const e = s.edp, t = e.totales, a = s.analisis_edp
   const step = (id) => s.steps.find((x) => x.id === id)
   const escalados = s.pedidos.filter((p) => p.escalado && p.estado === 'pedido')
+  const { lentes, sinServicio } = useLentesEnrolados()
   const [abrir, setAbrir] = useState(false)
   const [tab, setTab] = usePestana('rito-ot-pestana', 'revisar')
   const r = s.validacion.resumen
   const linea = (c) => e.lineas.find((l) => l.codigo === c)
   const [aviso, setAviso] = useState('')
+  const seguridad = s.seguridad.filter(abierto)
+  const [verIwp, setVerIwp] = useState(null)
+  const graves = seguridad.filter((c) => c.grave && c.estado === 'nuevo')
+  // El capataz necesita saber si su aviso llegó: cuenta como visto solo si de verdad está en esta pantalla
+  const sinVer = seguridad.filter((c) => !c.visto && (tab === 'seguridad' || c.id === graves[0]?.id)).map((c) => c.id).join()
+  useEffect(() => {
+    if (!sinVer) return
+    const ver = () => { if (document.visibilityState === 'visible') run(() => post('/api/seguridad/visto', { ids: sinVer.split(',') })) }
+    ver()
+    document.addEventListener('visibilitychange', ver)
+    return () => document.removeEventListener('visibilitychange', ver)
+  }, [sinVer]) // eslint-disable-line react-hooks/exhaustive-deps
   const irA = (k) => { setTab(k); setTimeout(() => document.getElementById(`ot-t-${k}`)?.focus(), 0) }
   const tabs = [
     { id: 'revisar', texto: 'Por revisar', n: s.bandeja_total },
+    { id: 'seguridad', texto: 'Seguridad', n: seguridad.length },
+    { id: 'proyeccion', texto: 'Proyección' },
+    { id: 'bitacora', texto: 'Bitácora de terreno' },
     { id: 'edp', texto: 'Validación del EDP', n: r.bloqueadas },
     { id: 'mandante', texto: 'Mandante', n: s.mandante_por_gestionar.length },
-    { id: 'avance', texto: 'Avance y BIM' },
+    { id: 'avance', texto: 'Avance y BIM', n: s.montaje.filter((m) => m.estado === 'por_confirmar').length },
+    { id: 'lentes', texto: 'Terreno en vivo', n: lentes?.filter((l) => l.transmite).length || 0 },
   ]
   return (
     <div className="ot">
@@ -945,6 +1104,7 @@ function Oficina() {
           <h2>{s.bandeja_total ? `Tienes ${s.bandeja_total} ${s.bandeja_total === 1 ? 'cosa' : 'cosas'} por revisar` : 'Bandeja al día'}</h2>
           <p className="muted">Nadie armó planillas: el agente juntó solo lo que necesita una decisión humana.</p>
         </div>
+        {graves.length > 0 && tab !== 'seguridad' && <div className="seg-urgente" role="alert"><Icon n="alert" s={20} /><span><b>{graves[0].sigue ? 'El peligro sigue, según el capataz.' : graves.length === 1 ? 'Hay un aviso grave de seguridad sin tomar.' : `Hay ${graves.length} avisos graves de seguridad sin tomar.`}</b> {graves[0].capataz}: {graves[0].texto}</span><button className="btn" onClick={() => irA('seguridad')}>Ver el aviso</button></div>}
         <Pestanas id="ot" etiqueta="Oficina técnica" tabs={tabs} actual={tab} onCambiar={setTab} />
         <div role="status">{aviso && <p className="val-aviso"><Icon n="check" s={16} /><span>{aviso}</span><button className="link" onClick={() => setAviso('')}>Cerrar</button></p>}</div>
 
@@ -1016,10 +1176,15 @@ function Oficina() {
 
         {tab === 'edp' && <Panel id="ot" tab="edp"><ValidacionEdp /></Panel>}
         {tab === 'mandante' && <Panel id="ot" tab="mandante"><MandanteOt /></Panel>}
+        {tab === 'lentes' && <Panel id="ot" tab="lentes"><LentesEnVivo lentes={lentes} sinServicio={sinServicio} cuadrillas={s.cuadrillas} /></Panel>}
+        {tab === 'seguridad' && <Panel id="ot" tab="seguridad"><SeguridadOficina casos={s.seguridad} cuadrillas={s.cuadrillas} cwps={s.plan.cwps} run={run} /></Panel>}
+        {tab === 'proyeccion' && <Panel id="ot" tab="proyeccion"><Proyeccion s={s} run={run} /></Panel>}
+        {tab === 'bitacora' && <Panel id="ot" tab="bitacora"><BitacoraTerreno cuadrillas={s.cuadrillas} /></Panel>}
         {tab === 'avance' && <Panel id="ot" tab="avance">
           <div className="card">
-            <div className="card-h"><h3>Modelo BIM por AWP</h3><small className="muted leyenda-foto">Color según avance · <Icon n="camera" s={14} /> fotos de terreno</small></div>
-            <Bim rollup={s.rollup} cwas={s.plan.cwas} partidas={s.partidas} fotos={s.fotos_iwp} onFoto={verFoto} />
+            <div className="card-h"><h3>Modelo BIM por AWP</h3><small className="muted leyenda-foto"><Icon n="camera" s={14} /> fotos de terreno</small></div>
+            <AgenteBim s={s} runAgent={runAgent} onVer={(id) => setVerIwp({ id })} />
+            <Bim rollup={s.rollup} cwas={s.plan.cwas} partidas={s.partidas} fotos={s.fotos_iwp} onFoto={verFoto} montaje={s.montaje} run={run} ver={verIwp} />
           </div>
           <div className="card">
             <div className="card-h"><h3>Avance por área</h3><button className="link" onClick={() => setAbrir(!abrir)}>{abrir ? 'Ver menos' : 'Ver paquetes'}</button></div>
@@ -1194,8 +1359,6 @@ function Mandante() {
               <b>{l.descripcion}</b>
               <div className="calc">{num(l.periodo)} {l.unidad} × {clp(l.precio)} = <b>{clp(l.monto)}</b></div>
               <small className="muted">Acumulado {num(l.acumulado)} de {num(l.contratado)} {l.unidad} ({pct(l.pct_acumulado)}) · {l.respaldos.length} {l.respaldos.length === 1 ? 'tarea respaldada' : 'tareas respaldadas'}</small>
-              {l.respaldos.some((r) => r.imagenes?.length) && <div className="thumbs">{l.respaldos.flatMap((r) => r.imagenes || []).slice(0, 4).map((f, i) => (
-                <button key={i} className="thumb" title={`${fecha(f.fecha)} ${f.hora || ''} · ${f.texto || ''}`} onClick={() => verFoto(f.url, `${fecha(f.fecha)} ${f.hora || ''} · ${f.texto || ''}`)}><img src={f.url} alt="Foto de respaldo" /></button>))}</div>}
               {l.faltantes.length > 0 && <span className="tag warn">Falta {l.faltantes.map((f) => minus(f.documento)).join(', ')}</span>}
               {l.revision.comentario && <p className="comment">“{l.revision.comentario}”</p>}
               {l.revision.respuesta_ot && <p className="respuesta-ot"><b>Oficina técnica respondió:</b> {l.revision.respuesta_ot}{l.revision.anterior?.comentario ? <small className="muted"> · Tu comentario anterior: «{l.revision.anterior.comentario}»</small> : null}</p>}
@@ -1208,6 +1371,7 @@ function Mandante() {
                   if (c !== null) run(() => post(`/api/edp/linea/${l.codigo}`, { accion: id, comentario: c }))
                 }}>{lab}</button>))}</div>
             </div>
+            <Respaldos linea={l} />
           </div>
         ))}
       </div>
@@ -1860,18 +2024,43 @@ function diaChat(iso, hoy) {
 function verFoto(url, texto) { window.dispatchEvent(new CustomEvent('verfoto', { detail: { url, texto } })) }
 function Lightbox() {
   const [f, setF] = useState(null)
+  const caja = useRef(null)
+  useFocoDentro(caja, Boolean(f))
+  const mover = (d) => setF((x) => { const i = x?.lista ? x.i + d : -1; return x?.lista?.[i] ? { ...x.lista[i], lista: x.lista, i } : x })
   useEffect(() => {
-    const on = (e) => setF(e.detail), esc = (e) => e.key === 'Escape' && setF(null)
+    const on = (e) => setF(e.detail), esc = (e) => (e.key === 'Escape' ? setF(null) : e.key === 'ArrowRight' ? mover(1) : e.key === 'ArrowLeft' ? mover(-1) : null)
     window.addEventListener('verfoto', on); window.addEventListener('keydown', esc)
     return () => { window.removeEventListener('verfoto', on); window.removeEventListener('keydown', esc) }
   }, [])
+  // Un PDF guardado como texto se abre como archivo: así lo muestra el visor del navegador
+  const pdf = useMemo(() => {
+    if (!f?.url?.startsWith('data:application/pdf')) return ''
+    const b = atob(f.url.split(',')[1])
+    return URL.createObjectURL(new Blob([Uint8Array.from(b, (c) => c.charCodeAt(0))], { type: 'application/pdf' }))
+  }, [f?.url])
+  useEffect(() => () => { if (pdf) URL.revokeObjectURL(pdf) }, [pdf])
+  const cerrar = useRef(null)
+  const abierta = Boolean(f)
+  useEffect(() => {
+    if (!abierta) return
+    const antes = document.activeElement
+    cerrar.current?.focus()
+    return () => antes?.focus?.()
+  }, [abierta])
   if (!f) return null
+  const varias = f.lista?.length > 1
   return (
-    <div className="lightbox" onClick={() => setF(null)} role="dialog" aria-label="Foto">
-      <figure onClick={(e) => e.stopPropagation()}>
-        <img src={f.url} alt="Foto de terreno" />
+    <div ref={caja} className="lightbox" onClick={() => setF(null)} role="dialog" aria-modal="true" aria-label={pdf ? 'Documento' : 'Foto'}>
+      <figure className={pdf ? 'con-pdf' : ''} onClick={(e) => e.stopPropagation()}>
+        {pdf ? <iframe src={pdf} title={f.texto || 'Documento'} /> : <img src={f.url} alt={f.texto || 'Foto de terreno'} />}
         {f.texto && <figcaption>{f.texto}</figcaption>}
-        <button className="btn sm" onClick={() => setF(null)}>Cerrar</button>
+        <div className="row-btns">
+          {varias && <button className="btn" aria-disabled={f.i === 0} onClick={() => mover(-1)}>Anterior</button>}
+          {varias && <span role="status">{f.i + 1} de {f.lista.length} de esta partida</span>}
+          {varias && <button className="btn" aria-disabled={f.i === f.lista.length - 1} onClick={() => mover(1)}>Siguiente</button>}
+          {pdf && <a className="btn" href={pdf} download={f.nombre}>Descargar</a>}
+          <button ref={cerrar} className="btn" onClick={() => setF(null)}>Cerrar</button>
+        </div>
       </figure>
     </div>
   )
