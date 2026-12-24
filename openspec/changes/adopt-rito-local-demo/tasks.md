@@ -43,3 +43,11 @@
 - [x] 6.12 Mensaje del capataz al tiro en la web (RF-MOV-03, RF-EDP-02, RF-AGT-05): el mensaje se difunde apenas se guarda, sin esperar la respuesta de Claude; mientras Rito responde viajan sus pasos y el texto parcial ("escribiendo…") y al final el cambio completo; verificar con `npm test` en `frontend/` (`vivo-instantaneo.test.js`) y abriendo `?capataz` y Capataz a la vez
 - [x] 6.13 Oficina técnica en pestañas y gestión del mandante (RF-UI-02, RF-EDP-02, RF-EDP-03, RF-EDP-06): pestañas Por revisar (avances por validar primero), Validación del EDP, Mandante y Avance y BIM; lo que el mandante devuelve o rechaza queda en la bandeja y oficina técnica se lo pide al capataz o lo resuelve y reenvía con respuesta; cada comentario del mandante queda como lección que usa el agente financiero y nunca va al contexto de los mensajes a capataces; verificar con `npm test` en `frontend/` (`mandante-ot.test.js`)
 - [x] 6.14 Fotos del capataz en el BIM (RF-MOV-03, RF-EDP-02, RF-EDP-04): cada foto queda en el IWP de su tarea; el árbol AWP marca con una cámara los IWP con fotos, el modelo muestra un alfiler y al elegir el IWP se ven sus fotos; verificar con `npm test` en `frontend/` (`mandante-ot.test.js`) y en Oficina técnica, pestaña Avance y BIM
+
+## 7. Seguridad, proyección y BIM
+
+- [x] 7.1 Cámara de los lentes como panel sobre el chat y las tareas (RF-MOV-03): el capataz no pierde el contexto; verificar en el simulador con "Usar lentes"
+- [x] 7.2 Respaldos a la vista del mandante (RF-EDP-04, RF-EDP-06): fotos y PDF por tarea dentro de cada partida; lo pesado viaja en mensajes aparte; verificar con `npm test` en `frontend/` (`respaldos.test.js`)
+- [x] 7.3 Seguridad en terreno (RF-SEG-01 a RF-SEG-07): verificar con `npm test` en `frontend/` (`seguridad.test.js`, `cola.test.js`)
+- [x] 7.4 Proyección y plan de recuperación (RF-PRO-01 a RF-PRO-05): verificar con `npm test` en `frontend/` (`proyeccion.test.js`)
+- [x] 7.5 Agente que compara fotos con el BIM (RF-BIM-01 a RF-BIM-04): verificar con `npm test` en `frontend/` (`bim-fotos.test.js`) y en Avance y BIM con IA activa

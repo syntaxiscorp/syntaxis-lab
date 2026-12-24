@@ -858,11 +858,210 @@ input, select { border-color: var(--color-field); border-radius: var(--radius-sm
 .bim-foto { display: inline-flex; align-items: center; gap: 3px; color: var(--primary); font-weight: 600; font-size: var(--text-xs) }
 .bim-tip-foto { display: inline-flex; align-items: center; gap: calc(var(--spacing) * 1); color: var(--primary) !important }
 .bim-fotos { grid-column: 1 / -1; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: calc(var(--spacing) * 2) calc(var(--spacing) * 2.5); display: grid; gap: calc(var(--spacing) * 1.5) }
+.bim-fotos .thumb[aria-pressed='true'] { outline: 3px solid var(--primary) }
 .bim-fotos .thumb { width: calc(var(--spacing) * 24); height: calc(var(--spacing) * 18) }
 .item.apilado { grid-template-columns: minmax(0, 1fr) }
 .item.apilado .item-b { grid-column: auto }
 .item.apilado .item-a { justify-content: flex-start }
 .leyenda-foto { display: inline-flex; align-items: center; gap: calc(var(--spacing) * 1); flex-wrap: wrap }
-.bim-fotos b { display: inline-flex; align-items: center; gap: calc(var(--spacing) * 1.5); font-size: var(--text-sm) }
-.bim-fotos > div { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 1.5) }
 .bim-fotos small { font-size: var(--text-xs) }
+
+/* Solo en la app de prueba de los lentes Meta */
+.solo-lentes { margin-left: auto; min-height: 48px }
+.solo .sendbtn[aria-pressed='true'] { background: var(--accent); color: var(--ink) }
+.de-lentes { margin: calc(var(--spacing) * 2) calc(var(--spacing) * 2.5) 0; font-size: var(--text-lg) }
+
+/* Oficina técnica: lentes en vivo */
+.lentes-vivo { display: grid; gap: calc(var(--spacing) * 3); justify-items: start }
+.lentes-vivo .card-h { width: 100% }
+.lentes-lista { width: 100%; margin: 0; padding: 0; list-style: none }
+.lentes-lista li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: calc(var(--spacing) * 3); align-items: center; padding: calc(var(--spacing) * 2.5) 0; border-top: 1px solid var(--line2) }
+.lentes-lista b, .lentes-lista li > span:first-child small { display: block }
+@media (max-width: 640px) { .lentes-lista li { grid-template-columns: minmax(0, 1fr) auto } .lentes-lista li > span:first-child { grid-column: 1 / -1 } }
+.lentes-pantalla { position: relative; display: grid; place-items: center; grid-template: minmax(0, 1fr) / minmax(0, 1fr); width: 100%; height: min(70vh, 720px); background: var(--ink); border-radius: var(--radius-sm); overflow: hidden }
+.lentes-pantalla img { width: 100%; height: 100%; object-fit: contain }
+.lentes-pantalla img.quieta { opacity: .4 }
+.lentes-pantalla p { position: absolute; margin: 0; padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3); background: var(--ink); color: var(--card); border-radius: var(--radius-sm) }
+.lentes-aviso, .lentes-voz { margin: 0; font-weight: 600 }
+.lentes-controles { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 2) }
+
+/* Bitácora de terreno: línea de tiempo por día */
+.bit-filtros { display: flex; flex-wrap: wrap; align-items: end; gap: calc(var(--spacing) * 3); margin: calc(var(--spacing) * 3) 0 }
+.bit-filtros label { display: grid; gap: var(--spacing); font-weight: 600; flex: 1 1 200px; min-width: 0 }
+.bit-tipos { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 2); flex: 1 1 100%; border: 0; margin: 0; padding: 0; min-width: 0 }
+.bit-tipos legend { font-weight: 600; margin-bottom: var(--spacing); padding: 0 }
+.bit-tipos .btn[aria-pressed='true'] { background: var(--primary); color: var(--card); border-color: var(--primary) }
+.bit-dia { margin: calc(var(--spacing) * 5) 0 calc(var(--spacing) * 2); font-size: var(--text-lg) }
+.bit-dia::first-letter { text-transform: uppercase }
+.bit-lista { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--line) }
+.bit-lista > li { position: relative; display: grid; gap: calc(var(--spacing) * 2); padding: calc(var(--spacing) * 3) 0 calc(var(--spacing) * 4) calc(var(--spacing) * 5) }
+.bit-lista > li + li { border-top: 1px solid var(--line) }
+.bit-lista > li::before { content: ''; position: absolute; left: 0; top: calc(var(--spacing) * 5); width: calc(var(--spacing) * 3); height: calc(var(--spacing) * 3); transform: translateX(calc(-50% - 1px)); border-radius: 50%; background: var(--primary) }
+.bit-lista p { margin: 0; overflow-wrap: anywhere; white-space: pre-line }
+.bit-quien { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--spacing) calc(var(--spacing) * 2) }
+.bit-quien time { font-weight: 700 }
+.bit-medios { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--spacing) * 32), 1fr)); gap: calc(var(--spacing) * 2) }
+.bit-medios button { padding: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); overflow: hidden; cursor: pointer }
+.bit-medios img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover }
+.bit-medios video { grid-column: span 2; width: 100%; aspect-ratio: 16 / 9; background: var(--ink); border-radius: var(--radius-sm); object-fit: contain }
+.bit-voz { display: grid; gap: var(--spacing) }
+.bit-voz audio { width: min(100%, calc(var(--spacing) * 90)) }
+.bit-lista summary { cursor: pointer; padding: calc(var(--spacing) * 3) 0; font-weight: 600; color: var(--primary) }
+.bit-clave { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 2); align-items: end; max-width: calc(var(--spacing) * 115) }
+.bit-clave label { flex: 1 1 200px; display: grid; gap: var(--spacing); font-weight: 600 }
+
+/* Reporte guardado que espera internet */
+.msg.pendiente { background: var(--card); color: var(--ink); border: 1px dashed var(--primary) }
+.msg.pendiente .time { color: var(--soft) }
+.pend-estado { margin: calc(var(--spacing) * 2) 0; font-size: var(--text-lg); font-weight: 600 }
+.pend-acc { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 2) }
+.pend-acc .btn { min-height: 48px }
+
+/* Respaldos por partida que ve el mandante */
+.resp { grid-column: 1 / -1; display: grid; gap: calc(var(--spacing) * 4); border-top: 1px solid var(--line); padding-top: calc(var(--spacing) * 3) }
+.resp h4, .resp p { margin: 0 }
+.resp h4 small { font-weight: 400 }
+.resp-fotos, .resp-docs { list-style: none; margin: calc(var(--spacing) * 2) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 3) }
+.resp-fotos li { display: grid; gap: var(--spacing); width: calc(var(--spacing) * 44) }
+.resp-fotos button { padding: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; background: var(--bg); cursor: zoom-in }
+.resp-fotos img, .resp-falta { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover }
+.resp-falta { display: grid; place-items: center; padding: calc(var(--spacing) * 2); text-align: center; background: var(--bg); border: 1px dashed var(--line); border-radius: var(--radius-sm); box-sizing: border-box }
+.resp-docs:empty { display: none }
+.lightbox .con-pdf { width: min(960px, 92vw) }
+.lightbox iframe { width: 100%; height: 72vh; border: 0; background: var(--card) }
+.lightbox .row-btns { align-items: center }
+.lightbox .row-btns span { color: var(--card) }
+
+/* Seguridad en terreno */
+
+.quick .seg-boton:hover:not(:disabled) { background: var(--red); border-color: var(--ink); color: var(--card) }
+.quick .seg-boton { display: inline-flex; align-items: center; gap: calc(var(--spacing) * 1.5); background: var(--red); border-color: var(--red); color: var(--card); font-weight: 600 }
+.seg-cuidado, .seg-detenida { display: block; margin-top: var(--spacing) }
+.seg-detenida { color: var(--red) }
+.seg-sinsenal { margin: calc(var(--spacing) * 2) 0; padding: calc(var(--spacing) * 2); background: var(--red-soft); color: var(--ink); border-radius: var(--radius-sm) }
+.seg-hoja { display: grid; gap: calc(var(--spacing) * 4); max-height: calc(100dvh - var(--spacing) * 8); overflow: auto }
+.seg-hoja h3 { margin: 0; outline: none }
+.seg-hoja .btn, .seg-hoja select { min-height: 48px }
+.seg-ops { display: grid; gap: calc(var(--spacing) * 3) }
+.seg-ops button { display: grid; gap: var(--spacing); text-align: left; min-height: 72px; padding: calc(var(--spacing) * 4); border: 1px solid var(--color-field); border-radius: var(--radius-sm); background: var(--card); color: var(--ink); font: inherit; cursor: pointer }
+.seg-ops b { font-size: var(--text-lg) }
+.seg-ops .grave { background: var(--red); border-color: var(--red); color: var(--card) }
+.seg-ayuda { padding: calc(var(--spacing) * 4); background: var(--red-soft); border-radius: var(--radius-sm) }
+.seg-hoja .seg-ayuda p { margin: var(--spacing) 0 calc(var(--spacing) * 3) }
+.seg-ayuda .btn { background: var(--red); border-color: var(--red); color: var(--card); width: 100%; box-sizing: border-box; font-weight: 600; text-decoration: none }
+.seg-campo { display: grid; gap: var(--spacing); font-weight: 600 }
+.seg-campo :is(textarea, input, select) { font: inherit; font-weight: 400; font-size: var(--text-base); width: 100%; box-sizing: border-box; min-height: 44px; padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3); border: 1px solid var(--color-field); border-radius: var(--radius-sm); background: var(--card); color: var(--ink) }
+.seg-medios { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: calc(var(--spacing) * 2) }
+.seg-parar, .pro-cobrar { display: flex; gap: calc(var(--spacing) * 3); align-items: start; padding: calc(var(--spacing) * 3); border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer }
+.seg-parar input, .pro-cobrar input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--primary) }
+.seg-parar b, .pro-cobrar b { display: block }
+.seg-urgente { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--spacing) * 3); padding: calc(var(--spacing) * 3); margin-bottom: calc(var(--spacing) * 3); background: var(--red-soft); border: 1px solid var(--red); border-radius: var(--radius-sm) }
+.seg-urgente svg { flex: none; color: var(--red) }
+.seg-urgente span { flex: 1 1 260px; overflow-wrap: anywhere }
+.seg-lista { list-style: none; margin: calc(var(--spacing) * 4) 0 0; padding: 0; display: grid; gap: calc(var(--spacing) * 3) }
+.seg-caso { display: grid; gap: calc(var(--spacing) * 2); padding: calc(var(--spacing) * 4); border: 1px solid var(--line); border-radius: var(--radius-sm) }
+.seg-caso.grave { border-color: var(--red) }
+.seg-cab { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--spacing) * 2) }
+.seg-cab h4 { margin: 0; flex: 1 1 260px }
+.seg-cab .tag { margin: 0 }
+.seg-dicho { margin: 0; overflow-wrap: anywhere }
+.seg-legal { padding: calc(var(--spacing) * 3); background: var(--amber-soft); border-radius: var(--radius-sm) }
+.seg-legal ul { margin: var(--spacing) 0 0; padding-left: calc(var(--spacing) * 5) }
+.seg-form { display: grid; gap: calc(var(--spacing) * 3); max-width: calc(var(--spacing) * 140) }
+.seg-repite, .pro-aviso { padding: calc(var(--spacing) * 3); background: var(--amber-soft); border-radius: var(--radius-sm) }
+.segu summary, .pro summary { cursor: pointer; padding: calc(var(--spacing) * 2) 0; font-weight: 600; color: var(--primary) }
+
+/* Proyección de la obra */
+.pro { display: grid; gap: calc(var(--spacing) * 4) }
+.pro > *, .pro h4, .pro-titular p { margin: 0; min-width: 0 }
+.pro-titular h3 { font-size: var(--text-2xl); margin: 0 0 var(--spacing) }
+.pro-acc { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 2) }
+.pro-crews, .pro-partidas ul { list-style: none; padding: 0; margin: 0 }
+.pro-crews li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: calc(var(--spacing) * 2) calc(var(--spacing) * 6); align-items: center; padding: calc(var(--spacing) * 3) 0; border-top: 1px solid var(--line) }
+.pro-crews small { display: block }
+.pro-clave { font-weight: 600 }
+.pro-mando { display: grid; gap: var(--spacing); font-size: var(--text-sm) }
+.pro-paso { display: flex; align-items: center }
+.pro-paso .btn { width: 44px; padding: 0; font-size: var(--text-lg) }
+.pro-paso output { min-width: calc(var(--spacing) * 10); text-align: center; font-weight: 700; font-size: var(--text-base) }
+.pro-cambia { display: grid; gap: calc(var(--spacing) * 3); justify-items: start; padding: calc(var(--spacing) * 4); background: var(--mist); border-radius: var(--radius-sm) }
+.pro-cambia ul, .pro details ul { margin: 0; padding-left: calc(var(--spacing) * 5); display: grid; gap: var(--spacing) }
+.pro-pagos { width: 100%; border-collapse: collapse }
+.pro-pagos caption { text-align: left; font-weight: 700; font-size: var(--text-lg); padding-bottom: calc(var(--spacing) * 2) }
+.pro-pagos th, .pro-pagos td { text-align: left; padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 3) calc(var(--spacing) * 1.5) 0; font-weight: 400 }
+.pro-pagos thead th { font-size: var(--text-sm) }
+.pro-pagos tbody th { white-space: nowrap; width: 1% }
+.pro-pagos td { white-space: nowrap }
+.pro-pagos .barra { display: inline-block; vertical-align: middle; height: calc(var(--spacing) * 4); width: calc((100% - 96px) * var(--v)); min-width: 2px; margin-right: calc(var(--spacing) * 2); border-radius: 0 4px 4px 0 }
+.pro :is(i, .barra).hoy, .rango.hoy i { background: var(--color-ink-3) }
+.pro :is(i, .barra).plan, .rango.plan i { background: var(--primary) }
+.pro-pagos i, .pro-ley i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: var(--spacing) }
+.pro-ley { display: flex; flex-wrap: wrap; gap: var(--spacing) calc(var(--spacing) * 4); font-size: var(--text-sm); margin: var(--spacing) 0 }
+.pro-ley .prog, .pista .prog { width: 3px; border-radius: 0; background: var(--ink) }
+.pro-ley .limite, .pista .limite { width: 0; border-radius: 0; border-left: 2px dashed var(--red) }
+.pro-partidas li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.3fr); gap: var(--spacing) calc(var(--spacing) * 4); align-items: center; padding: calc(var(--spacing) * 2) 0; border-top: 1px solid var(--line) }
+.pista { position: relative; height: 36px; background: var(--bg) }
+.pista > .prog, .pista > .limite { position: absolute; top: 0; bottom: 0 }
+.rango { position: absolute; top: 9px; height: 6px; min-width: 6px; border-radius: 3px; background: color-mix(in srgb, var(--color-ink-3) 40%, var(--card)) }
+.rango.plan { top: 23px; background: color-mix(in srgb, var(--primary) 40%, var(--card)) }
+.rango i { position: absolute; top: -3px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; border: 2px solid var(--card); box-sizing: border-box }
+@media (max-width: 760px) {
+  .pro-crews li { grid-template-columns: 1fr 1fr }
+  .pro-crews li > :first-child { grid-column: 1 / -1 }
+  .pro-partidas li { grid-template-columns: minmax(0, 1fr) }
+  .pro-pagos .barra { display: block; width: calc(100% * var(--v)) }
+}
+
+/* Fotos de terreno contra el modelo BIM */
+.bim-modo { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 2) }
+.bim-modo [aria-pressed='true'] { background: var(--primary); border-color: var(--primary); color: var(--card) }
+.bim-sobre { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none }
+.bim-fotos { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: calc(var(--spacing) * 5); padding: calc(var(--spacing) * 4) }
+.bim-fotos :is(h4, p) { margin: 0 }
+.bim-real, .bim-montaje { display: grid; gap: calc(var(--spacing) * 2); align-content: start; justify-items: start; min-width: 0 }
+.bim-grande { padding: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; background: var(--bg); cursor: zoom-in; width: 100% }
+.bim-grande img { display: block; width: 100% }
+.bim-tira { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 2) }
+.bim-encima { display: grid; gap: var(--spacing); width: 100%; font-weight: 600 }
+.bim-encima input { width: 100%; min-height: 32px; accent-color: var(--primary) }
+.bim-montaje ul { list-style: none; margin: 0; padding: 0; width: 100% }
+.bim-montaje li { display: flex; justify-content: space-between; align-items: center; gap: calc(var(--spacing) * 3); padding: calc(var(--spacing) * 2) 0; border-top: 1px solid var(--line) }
+.bim-montaje input { width: calc(var(--spacing) * 16); min-height: 44px; font: inherit; text-align: right; padding: 0 calc(var(--spacing) * 2); border: 1px solid var(--color-field); border-radius: var(--radius-sm); background: var(--card); color: var(--ink); box-sizing: border-box }
+.bim-agente { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--spacing) * 3); padding: calc(var(--spacing) * 3); background: var(--mist); border-radius: var(--radius-sm); margin-bottom: calc(var(--spacing) * 3) }
+.bim-agente > :first-child { flex: 1 1 280px }
+.bim-agente p { margin: 0 }
+.bim-dudas { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--spacing) * 2) }
+/* Si la columna es angosta, el modelo va arriba a todo el ancho y el árbol debajo */
+.card:has(> .bim) { container-type: inline-size }
+@container (max-width: 720px) {
+  .bim { grid-template-columns: minmax(0, 1fr) }
+  .bim-modo { order: -2 }
+  .bim-view { order: -1; min-height: 420px }
+  .bim-fotos { order: -1 }
+  .bim-tree { max-height: 320px }
+}
+.seg-legal ul, .pro-cambia ul, .pro details ul { list-style: disc }
+.segu details ol { list-style: decimal; margin: 0; padding-left: calc(var(--spacing) * 5) }
+.seg-medios .btn { margin: 0; box-sizing: border-box; font-size: var(--text-base); font-weight: 600; text-align: center }
+.seg-hoja p { margin: 0 }
+
+/* Ajustes de la revisión: tamaños para guantes y sol */
+.quick .seg-boton { min-height: 48px; font-size: var(--text-base) }
+.seg-elige { gap: calc(var(--spacing) * 3) }
+.seg-elige p { margin: 0 }
+.seg-elige button { min-height: 52px; font-size: var(--text-base) }
+.seg-elige .grave { background: var(--red); border-color: var(--red); color: var(--card) }
+.seg-llamar { display: flex; align-items: center; justify-content: center; min-height: 52px; margin: calc(var(--spacing) * 2) 0; background: var(--red); border-color: var(--red); color: var(--card); font-weight: 600; text-decoration: none }
+.seg-visto { margin: calc(var(--spacing) * 2) 0; font-weight: 600 }
+.tasks :is(.seg-cuidado, .seg-detenida) { font-size: var(--text-base); color: var(--ink) }
+.tasks .seg-detenida { padding: calc(var(--spacing) * 2); background: var(--red-soft); border-radius: var(--radius-sm) }
+.seg-detenida svg { color: var(--red); vertical-align: middle }
+.seg-hoja .seg-parar { font-size: var(--text-base); font-weight: 400; margin: 0 }
+.seg-hoja .seg-campo { font-size: var(--text-base); margin: 0 }
+.pro-titular h3:focus, .seg-cab h4:focus, .bim-montaje h4:focus { outline: none }
+.bim-view .bim-encima { position: absolute; left: calc(var(--spacing) * 2); right: calc(var(--spacing) * 2); bottom: calc(var(--spacing) * 2); padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3); box-sizing: border-box; width: auto; background: var(--card); border-radius: var(--radius-sm); font-size: var(--text-sm) }
+.bim-modo { align-items: center }
+.lightbox [aria-disabled='true'] { opacity: .5; cursor: default }
+.resp summary { cursor: pointer; padding: calc(var(--spacing) * 2) 0; color: var(--primary); font-weight: 600 }
+.resp details ul { list-style: disc; padding-left: calc(var(--spacing) * 5) }
+.opts.seg-elige .grave b { color: var(--card) }

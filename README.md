@@ -205,6 +205,36 @@ En Xcode, elige un simulador o un iPhone conectado y presiona Run. Para un iPhon
 
 Con la app cerrada, el iPhone recibe un aviso cuando oficina técnica pide documentos, valida o rechaza un avance, o cuando Rito le escribe al capataz (`api/push.js`, ver `docs/adr/0006-push-directo-a-apple.md`). Para activarlo en Cloudflare, crea una clave de Apple Push Notifications service en developer.apple.com y cárgala con `npx wrangler secret put APNS_KEY < AuthKey_<id>.p8`, más `APNS_KEY_ID` y `APNS_TEAM_ID`; el almacén de teléfonos (KV) se crea solo al desplegar.
 
+### Prueba con lentes Meta
+
+"Rito Lentes" es una app aparte (`movil/lentes/`) para reportar con los lentes: el capataz saca fotos y videos que pasan al chat para cerrar una tarea, y puede transmitir en vivo a oficina técnica, que lo ve por su nombre en la pestaña «Terreno en vivo» (`cloudflare/en-vivo.js`, solo en Cloudflare; ver `docs/adr/0007-lentes-en-vivo.md`). Oficina técnica también lo escucha y le habla. Con el botón de los lentes reporta sin tocar el teléfono: un toque saca una foto, dos empiezan y terminan un reporte hablado, y mantenerlo graba un video hablado (`docs/adr/0009-voz-en-los-lentes.md`). Ni el video en vivo ni la conversación se guardan. La app del capataz no incluye el kit de Meta. Usa el [Device Access Toolkit](https://wearables.developer.meta.com/docs/develop/) 1.2.0 y necesita iOS 17.2 y Xcode 26.4. Con la web ya compilada para el teléfono y `movil/ios/` sin generar:
+
+```bash
+npm ci && npm run lentes && npx cap open ios
+```
+
+En el simulador usa lentes simulados; las variables `LENTES_VIDEO` y `LENTES_FOTO` del esquema apuntan a un video HEVC y una foto del Mac que hacen de cámara, y `LENTES_VOZ` a un audio que hace de micrófono. El botón se aprieta con `xcrun simctl spawn booted notifyutil -p rito.boton.foto` (o `.reporte`, `.video`, `.tareas`). Con lentes reales hacen falta la app Meta AI V302, los lentes en la versión V130 y el modo desarrollador, que Meta solo activa a una [cuenta verificada](https://wearables.developer.meta.com/docs/develop/verification/). El video llega por una red Wi-Fi de los lentes: la pantalla mide si el iPhone conserva internet, condición para transmitirlo. El proyecto generado queda convertido en la app de prueba; para volver a Rito, borra `movil/ios/` y corre `npm run ios`.
+
+### Seguridad, proyección y fotos contra el BIM
+
+- **Avisar un peligro** (Capataz): registra un riesgo, un casi accidente o una persona lesionada, y puede detener la tarea. Oficina técnica lo ve en «Seguridad».
+- **Proyección** (Oficina técnica): cuándo termina la obra al ritmo de hoy y qué pasa con más gente, más horas o partiendo por lo que se cobra antes. Lo calcula el código.
+- **Comparar con el BIM** (Avance y BIM): un agente cuenta en las fotos qué elementos del modelo están montados. Necesita la IA activa; sin ella propone según lo reportado y pide confirmar.
+
+Las decisiones están en `docs/adr/0011-seguridad-proyeccion-y-bim.md`.
+
+### Bitácora de terreno
+
+Todo lo que manda el capataz (textos, notas de voz, fotos, videos y documentos) queda en la pestaña «Bitácora de terreno» de oficina técnica, ordenado por día, durante 90 días (`cloudflare/bitacora.js`, solo en Cloudflare; ver `docs/adr/0010-bitacora-de-terreno.md`). Sin clave, la puede ver cualquiera que abra la web. Para pedir una:
+
+```bash
+npx wrangler secret put BITACORA_CLAVE
+```
+
+### Sin internet
+
+Lo que manda el capataz se guarda primero en el teléfono y sale solo cuando hay señal, en orden y con su hora, aunque se haya cerrado la app (RF-MOV-08, `docs/adr/0008-sin-internet.md`). La respuesta de Rito y la transmisión en vivo sí necesitan internet.
+
 ## Pruebas
 
 - `cd frontend && npm test`: recorre el flujo del capataz en modo simulado y falla si a su chat llega un monto, el EDP o la palabra cobro (RF-ROL-07, RF-MOV-11).

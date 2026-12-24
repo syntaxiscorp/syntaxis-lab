@@ -65,7 +65,12 @@ export async function cuadrosDeVideo(file, n = LIMITES.cuadros) {
   v.preload = 'auto'
   v.src = url
   try {
-    await esperar(v, 'loadeddata')
+    // iOS no baja el video hasta que se reproduce, menos aún con la pantalla de los lentes encima
+    const cargado = esperar(v, 'loadeddata', 15000)
+    v.load()
+    v.play().then(() => v.pause(), () => {})
+    await cargado
+    v.pause()
     const dur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 1
     const cuadros = []
     for (let i = 0; i < n; i++) {

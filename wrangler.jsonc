@@ -15,12 +15,30 @@
   },
   "vars": {
     "EDP_MODEL": "claude-opus-5-5",
-    "EDP_EFFORT": "medium"
+    "EDP_EFFORT": "medium",
+    // Salas con bitácora, separadas por coma
+    "BITACORA_SALAS": "obra-demo"
   },
   // Teléfonos que reciben notificaciones push (api/push.js). Claves de Apple, como secrets: APNS_KEY (archivo .p8),
   // APNS_KEY_ID y APNS_TEAM_ID
   "kv_namespaces": [{ "binding": "PUSH" }],
-  "ratelimits": [{ "name": "LIMITE_PUSH", "namespace_id": "3201", "simple": { "limit": 20, "period": 60 } }],
+  "ratelimits": [
+    { "name": "LIMITE_PUSH", "namespace_id": "3201", "simple": { "limit": 20, "period": 60 } },
+    { "name": "LIMITE_LENTES", "namespace_id": "3202", "simple": { "limit": 40, "period": 60 } },
+    { "name": "LIMITE_BITACORA", "namespace_id": "3203", "simple": { "limit": 120, "period": 60 } }
+  ],
+  // Video en vivo de los lentes (cloudflare/en-vivo.js) y bitácora de terreno (cloudflare/bitacora.js). Con el secret
+  // BITACORA_CLAVE, oficina técnica tiene que escribir esa clave para ver la bitácora
+  "durable_objects": {
+    "bindings": [
+      { "name": "LENTES", "class_name": "SalaLentes" },
+      { "name": "BITACORA", "class_name": "SalaBitacora" }
+    ]
+  },
+  "migrations": [
+    { "tag": "lentes-1", "new_sqlite_classes": ["SalaLentes"] },
+    { "tag": "bitacora-1", "new_sqlite_classes": ["SalaBitacora"] }
+  ],
   "routes": [{ "pattern": "rito.syntaxis.cl", "custom_domain": true }],
   "observability": { "enabled": true }
 }

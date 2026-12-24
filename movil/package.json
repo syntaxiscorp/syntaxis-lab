@@ -8,7 +8,8 @@
   "scripts": {
     "web": "npm --prefix ../frontend ci && npm --prefix ../frontend run build",
     "android": "cap add android && node permisos.mjs && capacitor-assets generate --android && cap sync android",
-    "ios": "cap add ios && node ios.mjs && capacitor-assets generate --ios && cap sync ios"
+    "ios": "cap add ios && node ios.mjs && capacitor-assets generate --ios && cap sync ios",
+    "lentes": "npm run ios && node lentes.mjs"
   },
   "devDependencies": {
     "@capacitor/android": "^9.2.0",
