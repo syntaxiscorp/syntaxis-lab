@@ -192,7 +192,7 @@ export default function Proyeccion({ s, run }) {
           <li>Una persona nueva entra en {SUPUESTOS.dias_contratar} días, rinde {pct(SUPUESTOS.rinde_nuevo)} las primeras 2 semanas y cuesta {clp(SUPUESTOS.costo_persona_dia)} al día (dato ficticio).</li>
           <li>La hora extra rinde {pct(SUPUESTOS.rinde_hora_extra)}, y {pct(SUPUESTOS.rinde_hora_cansado)} después de 2 semanas por cansancio. Se paga con {pct(SUPUESTOS.recargo_hora_extra - 1)} de recargo.</li>
           <li>Los izajes van solo de día y una tarea no va a más del doble de lo programado.</li>
-          <li>El War room proyecta con el ritmo de toda la obra junta. Aquí se mira cuadrilla por cuadrilla, por eso la fecha puede ser distinta.</li>
+          <li>Gerencia proyecta con el ritmo de toda la obra junta. Aquí se mira cuadrilla por cuadrilla, por eso la fecha puede ser distinta.</li>
         </ul>
       </details>
     </section>

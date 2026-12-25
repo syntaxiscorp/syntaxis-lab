@@ -267,7 +267,7 @@ V ver, C crear, E editar, A aprobar, X eliminar. El capataz no tiene ningún acc
 | Reportes de terreno | V | V | VA | V | VC (propios, sin montos) | | V |
 | Revisión del EDP | V | V | VEA | | | | V |
 | EDP enviado | V | VA | VE | | | VA (sus contratos) | V |
-| War room y chat | V | V | V | V | | | V |
+| Indicadores (en Gerencia) y chat | V | V | V | V | | | V |
 
 ## 8. Trazabilidad
 

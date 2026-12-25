@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { pct } from './lib.js'
 import BimFotos from './BimFotos.jsx'
 import { piezasMontadas } from './elementos.js'
-import { llego } from './Respaldos.jsx'
+import { llego } from './archivos.js'
 
 // Visor BIM de ejemplo: un modelo procedural (ficticio) de la planta, donde cada elemento
 // pertenece a un IWP. Al pasar sobre un nivel AWP (CWA, CWP o IWP) se aísla en el modelo.

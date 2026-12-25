@@ -210,7 +210,7 @@ function Caso({ c, cuadrillas, run }) {
     titulo.current?.focus()
   }
   return (
-    <li className={'seg-caso' + (c.grave && abierto(c) ? ' grave' : '')}>
+    <li id={`caso-${c.id}`} className={'seg-caso' + (c.grave && abierto(c) ? ' grave' : '')}>
       <div className="seg-cab">
         <h4 ref={titulo} tabIndex={-1}>{TIPOS[c.tipo]}{c.tarea && `: ${c.tarea}`}</h4>
         {c.detenida && abierto(c) && <span className="tag bad">Tarea detenida</span>}

@@ -56,3 +56,14 @@
 
 - [x] 8.1 Carta Gantt en Planificación (RF-PRG-01, RF-PRG-06, RF-PRG-07, RF-PRG-10): paquetes, actividades y steps con su avance, filtros combinables, escala mes, semana y día, atraso proyectado y actividades que atrasan la obra. Es de solo lectura; verificar con `npm test` en `frontend/` (`gantt.test.js`)
 - [x] 8.2 El mandante abre los PDF (RF-EDP-04, RF-EDP-06): los de cada tarea y los que exige el contrato; lo que carga una persona nunca se reemplaza por un ejemplo; verificar con `npm test` en `frontend/` (`respaldos.test.js`)
+
+## 9. Pendientes que llevan a su lugar, semáforo e informes
+
+- [x] 9.1 Cada pendiente lleva a su lugar (RF-UI-02, RF-EDP-02): contador, tarjetas de la validación, avisos antes del corte, notificación y trisemanal abren la tarea, la partida o el documento, con el foco puesto; verificar con `npm test` en `frontend/` (`pendientes.test.js`)
+- [x] 9.2 Pedir a la cuadrilla cualquier pendiente (RF-EDP-03, RF-ROL-07): el mensaje se edita antes de mandarlo y no puede llevar montos ni el estado de pago; verificar con `pendientes.test.js`
+- [x] 9.3 Semáforo de estado de pago, avance y seguridad en Oficina técnica (RF-UI-02, RF-EDP-02): lo calcula el código; verificar con `pendientes.test.js`
+- [x] 9.4 War room dentro de Gerencia, con informes en PDF (RF-UI-02): Resumen, Indicadores, ¿Qué pasaría si…? e Informes; verificar con `pendientes.test.js`
+- [x] 9.5 PDF a la vista del mandante (RF-EDP-04, RF-EDP-06): el estado de pago se lee siempre, como borrador mientras no se pueda emitir, y los documentos del contrato van arriba; verificar en Mandante con la Demo 2
+- [x] 9.6 Campana de notificaciones (RF-UI-02, RF-EDP-02): lo que falta resolver y las novedades de terreno, cada una con su destino; el mandante solo recibe las suyas y el capataz no la ve; verificar con `npm test` en `frontend/` (`buscar.test.js`)
+- [x] 9.7 Buscador general y filtros en Por revisar, Validación, Mandante, Programa, Trisemanal y BMP (RF-UI-02): sin importar tildes ni mayúsculas; verificar con `buscar.test.js`
+- [x] 9.8 Se quita la guía de pasos de la demo y la app del capataz usa un solo margen lateral (RF-UI-01, RF-MOV-03): verificar en `?capataz` a 375 y 440 px de ancho

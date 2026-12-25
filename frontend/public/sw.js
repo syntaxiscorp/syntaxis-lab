@@ -44,7 +44,9 @@ self.addEventListener('notificationclick', (e) => {
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((ws) => {
       const w = ws.find((x) => new URL(x.url).origin === self.location.origin)
-      return w ? w.focus() : self.clients.openWindow('/')
+      if (!w) return self.clients.openWindow('/')
+      w.postMessage('ver-pendientes')
+      return w.focus()
     }),
   )
 })

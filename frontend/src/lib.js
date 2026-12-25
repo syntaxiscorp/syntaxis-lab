@@ -54,13 +54,16 @@ const aDataUrl = async (u) => {
   return await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b) })
 }
 
+// Mientras no se pueda emitir, el estado de pago se llama borrador en todas partes: PDF, visor y archivo
+export const nombreEdp = (s) => `Estado de pago N° ${s.edp.numero}${s.validacion.resumen.emitible ? '' : ' (borrador)'}`
 export async function edpPdf(s, { adjuntos = [] } = {}) {
   const e = s.edp, t = e.totales, P = s.proyecto
   const doc = new jsPDF({ unit: 'pt', format: 'letter' })
   const W = doc.internal.pageSize.getWidth()
   doc.setFillColor(14, 26, 43); doc.rect(0, 0, W, 70, 'F'); doc.setFillColor(242, 180, 0); doc.rect(0, 70, W, 4, 'F')
   doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(20)
-  doc.text(`Estado de pago N° ${e.numero}`, 40, 44)
+  doc.setProperties({ title: nombreEdp(s) })
+  doc.text(nombreEdp(s), 40, 44)
   doc.setFontSize(10); doc.setFont('helvetica', 'normal')
   doc.text(`Período ${e.periodo.split(' a ').map(fecha).join(' al ')}`, W - 40, 44, { align: 'right' })
   doc.setTextColor(20)
