@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { fecha, pct, post } from './lib.js'
 import { DUDA_BIM, fraccion } from './elementos.js'
-import { llego } from './Respaldos.jsx'
+import { llego } from './archivos.js'
 
 // Lo que el agente vio en las fotos de un paquete, al lado del modelo. Lo dudoso lo confirma oficina técnica
 export function MontajeDe({ m, iwp, enfocar, run }) {

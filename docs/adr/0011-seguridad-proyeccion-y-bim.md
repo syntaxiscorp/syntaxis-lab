@@ -15,7 +15,7 @@ Oficina técnica necesita enterarse de un riesgo cuando ocurre, saber cuándo va
 
 ## Consecuencias
 
-- El War room proyecta con el ritmo de la obra completa y Proyección cuadrilla por cuadrilla, así que las fechas pueden diferir. La pantalla lo explica.
+- Gerencia (antes War room) proyecta con el ritmo de la obra completa y Proyección cuadrilla por cuadrilla, así que las fechas pueden diferir. La pantalla lo explica.
 - Los supuestos de costo y rendimiento son ficticios. Para una obra real hay que calibrarlos, y las horas extra dependen de la jornada autorizada.
 - La foto dice cuántos elementos hay, no cuáles: el modelo los pinta en orden. Para saber cuáles hace falta un modelo IFC con identificadores y fotos con posición.
 - Los avisos de seguridad no reemplazan la radio de emergencia ni los registros legales de prevención. Pueden traer datos de salud de una persona: la política de privacidad tiene que cubrirlos.

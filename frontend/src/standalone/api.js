@@ -1,5 +1,6 @@
 // Versión "sin servidor" del backend para publicar como página: misma lógica que backend/app (engine, agents, main),
 // con estado en memoria del navegador. La IA usa la cuenta de Claude de quien abre la página (capacidad sample).
+import { documentoDeAviso, hablaDePlata } from '../pendientes.js'
 import SEED from './seed.json'
 import { describirAdjuntos, prepararAdjuntos } from './adjuntos.js'
 import { DUDA_BIM, elementosDe, fraccion } from '../elementos.js'
@@ -187,7 +188,8 @@ function calcularEdp(steps, revision, evidencias, cumplimiento = D.CUMPLIMIENTO)
     }
   })
   const bruto = lineas.reduce((a, l) => a + l.monto, 0)
-  const aprobable = lineas.filter((l) => !['rechazada', 'respaldo'].includes(l.revision.estado)).reduce((a, l) => a + l.monto, 0)
+  // Una partida sin sus documentos no se puede aprobar todavía: así esta cifra calza con la validación
+  const aprobable = lineas.filter((l) => !l.faltantes.length && !['rechazada', 'respaldo'].includes(l.revision.estado)).reduce((a, l) => a + l.monto, 0)
   const docsFalta = cumplimiento.filter((d) => d.estado === 'falta')
   const reajuste = bruto * (P.uf_corte / P.uf_base - 1)
   const retencion = bruto * P.retencion_pct, anticipo = bruto * P.anticipo_pct
@@ -568,6 +570,14 @@ function validarEdp(edp) {
     controles, lineas, cumplimiento: S.cumplimiento, documentos: S.documentos,
   }
 }
+// Los avisos siguen al documento: con pedido abierto quedan esperando y, cuando llega, se cierran solos
+const avisosEdp = () => (S.analisis_edp?.alertas || []).map((al) => {
+  const st = al.step ? S.steps.find((x) => x.id === al.step) : undefined
+  if (st?.docs.includes(st.evidencia_exigida) || S.cumplimiento.some((d) => d.id === al.contrato && d.estado === 'ok')) return { ...al, lista: true }
+  const p = st && !al.pedido && S.pedidos.find((x) => x.step_id === st.id && x.estado === 'pedido')
+  return p ? { ...al, pedido: { a: p.capataz, hora: p.hora } } : al
+})
+const buscarPendiente = (b) => (b.cnc ? S.cnc.find((x) => String(x.id) === String(b.cnc)) : S.analisis_edp?.alertas.find((x) => x.mensaje === b.aviso))
 // Rito le pide al capataz, por su propio chat, los documentos que faltan. Devuelve a quién se los pidió.
 function pedirDocumentos(faltantes) {
   const porChat = {}
@@ -802,9 +812,9 @@ const routes = {
       rollup: rollup(steps), curva_s: curvaS(S.steps), kpis: kpis(S.steps), steps, tareas_hoy,
       chats: S.chats, clima: CLIMA, fotos_iwp: fotosPorIwp(), mandante_por_gestionar: mpg, vivo: VIVO && { conectado: VIVO.estado.conectado, via: VIVO.estado.via }, pendientes: pend, cnc: S.cnc, turnos: D.TURNOS, restricciones_turno: D.RESTRICCIONES_TURNO,
       produccion_turnos: produccion(), entregas: S.entregas, evidencias: S.evidencias.slice(-30),
-      edp, analisis_edp: S.analisis_edp, resumen_manana: S.resumen_manana,
+      edp, analisis_edp: S.analisis_edp && { ...S.analisis_edp, alertas: avisosEdp() }, resumen_manana: S.resumen_manana,
       seguridad: S.seguridad, plan_obra: S.plan_obra, montaje: S.montaje, corte_anterior: CORTE_ANTERIOR, valores: Object.fromEntries(S.steps.map((x) => [x.id, { valor: valorStep(x), bajo_techo: bajoTecho(x) }])),
-      bandeja_total: pend.length + S.cnc.filter((x) => !x.visto).length + (S.analisis_edp?.alertas.length || 0) + S.propuestas.filter((x) => x.estado === 'pendiente').length + S.pedidos.filter((x) => x.escalado && x.estado === 'pedido').length + mpg.length,
+      bandeja_total: pend.length + S.cnc.filter((x) => !x.visto && !x.pedido).length + avisosEdp().filter((x) => !x.pedido && !x.lista).length + S.propuestas.filter((x) => x.estado === 'pendiente').length + S.pedidos.filter((x) => x.escalado && x.estado === 'pedido').length + mpg.length,
       plan: (PLAN_CACHE = planState()),
       ficha: { ...FICHA, presupuesto: PRESUPUESTO, organigrama: organigrama(), dotacion: dotacion(D.CUADRILLAS) },
       warroom: warroomState(edp, PLAN_CACHE),
@@ -1231,19 +1241,28 @@ ${describirAdjuntos(adj) || 'Sin adjuntos.'}`, { schema: SCHEMA_EV, images: adj.
 - Señala respaldos y documentos de cumplimiento faltantes y qué hacer antes del corte para no perder plata. En partida usa el código de partida o el IWP del respaldo.
 - Propón ideas para cobrar más este mes (hitos cerca de cerrarse, partidas que conviene priorizar).
 - resumen: 2 o 3 frases para el administrador de contrato, en tono cercano, con el monto clave en **negrita**. carta_conductora: texto breve de envío al mandante.
+- Agrupa: un aviso por problema. Nunca escribas nombres internos de los datos (con guion bajo, como aprobable_hoy) ni comentes cómo calcula el sistema.
 - No recalcules montos ni inventes cifras. ${ESTILO}`,
         `EDP calculado:\n${JSON.stringify(res)}\n\nPartidas pagadas por hito:\n${JSON.stringify(hitos)}\n\nLecciones aprendidas:\n${JSON.stringify(lecciones())}\n\nEDP anteriores:\n${JSON.stringify(D.EDP_ANTERIORES)}\n\nMandante: ${D.PROYECTO.mandante}. Hoy ${D.HOY}, corte ${edp.corte}.`, { schema, emit })
     } else {
       await pausa(500)
       out = {
-        resumen: `El EDP está listo por **$${Math.round(edp.totales.neto / 1e6)} millones netos**. Antes de firmar, conviene cerrar ${edp.faltantes.length} respaldos que el mandante ya observó en EDP anteriores. (Modo simulado: reglas fijas.)`,
+        resumen: `El EDP suma **$${Math.round(edp.totales.neto / 1e6)} millones netos**. ${edp.faltantes.length ? `Antes de firmar hay que cerrar ${edp.faltantes.length === 1 ? '1 respaldo' : `${edp.faltantes.length} respaldos`}, del tipo que el mandante ya observó en EDP anteriores.` : 'Tiene todos sus respaldos de terreno.'} (Modo simulado: reglas fijas.)`,
         alertas: [...edp.faltantes.map((f) => { const lec = /torque/i.test(f.documento) ? 'L1' : /END/.test(f.documento) ? 'L5' : ''; return { partida: f.step.split('-S')[0], severidad: lec ? 'alta' : 'media', mensaje: `Se cobra «${f.nombre}» sin ${minus(f.documento)}.`, accion: `Pedir ${minus(f.documento)} a la cuadrilla antes del corte.`, leccion: lec } }),
           ...edp.cumplimiento_faltante.map((d) => ({ partida: 'Cumplimiento', severidad: 'media', mensaje: `Falta ${d.documento}; el contrato permite retener $${D.RETENCION_POR_DOCUMENTO.toLocaleString('es-CL')}.`, accion: 'Cargar el documento antes del corte.', leccion: '' })),
           ...(S.lecciones || []).map((l) => ({ partida: l.partida, severidad: 'media', mensaje: `El mandante ya lo comentó en ${l.partida}: «${l.comentario}»`, accion: l.prevencion, leccion: l.id }))],
         carta_conductora: `Adjuntamos el EDP N° ${edp.numero} del período ${edp.periodo} con sus respaldos por partida.`,
       }
     }
-    S.analisis_edp = { ...out, meta, hora: now() }
+    // Volver a revisar no reabre lo que ya se vio o se pidió
+    const antes = S.analisis_edp?.alertas || []
+    const alertas = out.alertas.map((al) => {
+      const { falta, contrato } = documentoDeAviso(al, edp.faltantes, edp.cumplimiento_faltante)
+      const x = { ...al, step: falta?.step || '', contrato: contrato?.id || '' }
+      const y = antes.find((z) => z.mensaje === x.mensaje || (x.step && z.step === x.step) || (x.contrato && z.contrato === x.contrato))
+      return { ...x, ...(y?.lista && { lista: true }), ...(y?.pedido && { pedido: y.pedido }) }
+    })
+    S.analisis_edp = { ...out, alertas, meta, hora: now() }
     log('Agente 2, financiero', `EDP 3 revisado: ${out.alertas.length} alertas`, meta); return S.analisis_edp
   },
   'GET /api/edp/validacion': () => validarEdp(calcularEdp(S.steps, S.revision, S.evidencias, S.cumplimiento)),
@@ -1322,8 +1341,26 @@ ${describirAdjuntos(adj) || 'Sin adjuntos.'}`, { schema: SCHEMA_EV, images: adj.
   'POST /api/edp/pedir-respaldo': (b) => {
     const st = step(b.step_id)
     const a = pedirDocumentos([{ step: st.id, nombre: st.nombre, documento: st.evidencia_exigida, cuadrilla: st.cuadrilla }])
-    if (S.analisis_edp) S.analisis_edp.alertas = S.analisis_edp.alertas.filter((x) => !(b.step_id.startsWith(x.partida) || x.mensaje.includes(st.nombre)))
     log('Agente 2, financiero', `Pidió ${st.evidencia_exigida} a ${a[0]?.capataz || st.cuadrilla}`); return { ok: true, a }
+  },
+  // Oficina técnica le escribe a una cuadrilla por cualquier pendiente, tenga o no un documento exigido detrás
+  'POST /api/pendiente/pedir': (b) => {
+    const texto = String(b.texto || '').trim().slice(0, 600)
+    if (!S.chats[b.chat]) throw new Error('Elige a qué capataz le escribes')
+    if (!texto) throw new Error('Escribe qué necesitas de la cuadrilla')
+    if (hablaDePlata(texto)) throw new Error('El capataz no ve montos ni el estado de pago. Quita esa parte del mensaje.')
+    const pendiente = buscarPendiente(b)
+    const capataz = capatazDe(b.chat)
+    S.chats[b.chat].push({ id: nid(), de: 'agente', tipo: 'pedido', hora: now(), pose: 'foto', pedidos: [], texto, sugerencias: ['Te lo mando hoy', 'Necesito más detalle'] })
+    if (pendiente) pendiente.pedido = { a: capataz, hora: now() }
+    log('Oficina técnica', `Le escribió a ${capataz}: ${texto.slice(0, 80)}`)
+    return { ok: true, a: capataz }
+  },
+  'POST /api/pendiente/listo': (b) => {
+    const x = buscarPendiente(b)
+    if (!x) throw new Error('Ese pendiente ya no está')
+    Object.assign(x, b.cnc ? { visto: true } : { lista: true })
+    return { ok: true }
   },
   'POST /api/edp/linea/:codigo': (b, _, codigo) => {
     const antes = S.revision[codigo]
@@ -1379,13 +1416,13 @@ ${describirAdjuntos(adj) || 'Sin adjuntos.'}`, { schema: SCHEMA_EV, images: adj.
     const adj = await prepararAdjuntos(b.adjuntos || [], { audios: audio ? [audio] : [] })
     const pregunta = b.pregunta || audio?.texto || 'Revisa los adjuntos y dime qué ves.'
     if (adj.chips.length || adj.imagenes.length || audio) emit({ type: 'step', text: `Abrí ${resumenAdjuntos(adj)}` })
-    emit({ type: 'step', text: 'Consultando avance, EDP, war room, programa y lecciones' })
+    emit({ type: 'step', text: 'Consultando avance, EDP, indicadores, programa y lecciones' })
     const edp = calcularEdp(S.steps, S.revision, S.evidencias, S.cumplimiento)
     const plan = planState(), wr = warroomState(edp, plan)
     const extra = { war_room: wr.tiles.map(({ grupo, nombre, valor, detalle, estado }) => ({ grupo, nombre, valor, detalle, estado })), series_semanales: wr.series,
       ficha: { ...FICHA, presupuesto: PRESUPUESTO, dotacion_total: dotacion(D.CUADRILLAS).total },
       programa: { pbc: plan.pbc, ppc: plan.trisemanal.ppc, restricciones: plan.trisemanal.semanas.flatMap((w, k) => w.items.filter((i) => i.restricciones.length).map((i) => ({ semana: k + 1, tarea: i.nombre, restricciones: i.restricciones }))).slice(0, 15), propuestas: S.propuestas.map(({ nombre, estado, raf }) => ({ nombre, estado, raf })) },
-      bandeja_oficina_tecnica: { por_validar: S.evidencias.filter((e) => e.estado === 'pendiente').length, alertas_edp: S.analisis_edp?.alertas || [], documentos: S.cumplimiento } }
+      bandeja_oficina_tecnica: { por_validar: S.evidencias.filter((e) => e.estado === 'pendiente').length, alertas_edp: avisosEdp().filter((x) => !x.lista), documentos: S.cumplimiento } }
     let txt, meta = null, sugerencias = []
     if (SET.has) {
       const ctx = { ...contextoGestion(), lecciones: lecciones(), ...extra, edp_actual: { totales: edp.totales, lineas: edp.lineas.map(({ codigo, descripcion, monto, periodo, unidad }) => ({ codigo, descripcion, monto, periodo, unidad })) }, edp_anteriores: D.EDP_ANTERIORES, proyecto: D.PROYECTO,
@@ -1452,7 +1489,7 @@ function describirCambio(ops, base = S) {
     // Detalle por chat para la notificación del teléfono (solo nombres de documentos y tareas, sin montos)
     const detalle = enChats.filter((c) => pedidos.includes(c.chat)).map((c) => ({ chat: c.chat, capataz: capatazDe(c.chat),
       documentos: c.nuevos.filter((x) => x.tipo === 'pedido').flatMap((x) => (x.pedidos || []).map((d) => d.documento)) }))
-    return { texto: `Oficina técnica pidió documentos a ${a}`, texto_capataz: 'Oficina técnica te pidió documentos', chats: pedidos, pedido: detalle, push: 'pedido' }
+    return { texto: detalle.some((d) => d.documentos.length) ? `Oficina técnica pidió documentos a ${a}` : `Oficina técnica le escribió a ${a}`, texto_capataz: detalle.some((d) => d.documentos.length) ? 'Oficina técnica te pidió documentos' : 'Oficina técnica te escribió', chats: pedidos, pedido: detalle, push: 'pedido' }
   }
   // Oficina técnica validó o rechazó un avance que estaba por revisar: se le avisa al capataz en su teléfono
   const evs = ops.find((o) => o.k === 'evidencias')?.up || []

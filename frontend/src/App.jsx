@@ -5,17 +5,23 @@ import Bim from './Bim.jsx'
 import { AgenteBim } from './BimFotos.jsx'
 import OrgBalkan from './OrgBalkan.jsx'
 import BitacoraTerreno from './BitacoraTerreno.jsx'
-import Respaldos, { DocumentosContrato } from './Respaldos.jsx'
+import Respaldos, { DocumentosContrato, abrirArchivo } from './Respaldos.jsx'
+import { documentosDelContrato, respaldosDe } from './archivos.js'
+import { coincide } from './buscar.js'
+import Barra, { Filtros } from './Barra.jsx'
 import Proyeccion from './Proyeccion.jsx'
 import Gantt, { VISTA_GANTT } from './Gantt.jsx'
-import { useFocoDentro } from './foco.js'
+import { llevarA, pasarFocoAlSiguiente, useFocoDentro } from './foco.js'
+import { PedirCuadrilla, Semaforo } from './Pendientes.jsx'
+import { TIPOS_PENDIENTE, destinoDeAviso, idAviso, irATarea, listaPendientes, pendientes } from './pendientes.js'
+import { INFORMES } from './informes.js'
 import { AvisoSeguridad, CasoEnChat, Llamar, SeguridadOficina } from './Seguridad.jsx'
 import { abierto } from './standalone/seguridad.js'
 import LentesEnVivo, { useLentesEnrolados } from './LentesEnVivo.jsx'
 import { avatar, CASCOS } from './avatar.js'
 import { POSES, RITO_LOGO, poseDe } from './rito.js'
 import { VARIABLES, PRESETS, escenario, tornado } from './whatif.js'
-import { api, clp, css, descargar, edpPdf, enTelefono, fecha, minus, mm, num, pct, post, shortModel, stream } from './lib.js'
+import { api, clp, css, descargar, edpPdf, enTelefono, fecha, minus, mm, nombreEdp, num, pct, post, shortModel, stream } from './lib.js'
 import { ACEPTA, tipoDe } from './standalone/adjuntos.js'
 import { respuestaParcial } from './standalone/vivo.js'
 import { alHablar, callar, hablar, prepararVoz } from './hablar.js'
@@ -26,6 +32,7 @@ import { activarAvisosSupervisor, avisarCapataz, avisarSupervisor, avisosSupervi
 // En la web se puede ver igual con ?capataz o compilando con VITE_SOLO_CAPATAZ=1.
 const NATIVA = Boolean(window.Capacitor?.isNativePlatform?.())
 const SOLO_CAPATAZ = NATIVA || import.meta.env.VITE_SOLO_CAPATAZ === '1' || new URLSearchParams(window.location.search).has('capataz')
+if (SOLO_CAPATAZ) document.title = 'Rito' // el de la web habla del estado de pago
 
 // Prueba de los lentes Meta: solo existe en la app "Rito Lentes" (movil/lentes.mjs)
 const Lentes = NATIVA && window.Capacitor.isPluginAvailable?.('Lentes') ? registerPlugin('Lentes') : null
@@ -146,25 +153,7 @@ const ROLES = [
   ['ot', 'Oficina técnica', 'office', 'Revisa y firma'],
   ['plan', 'Planificación', 'cal', 'Programa y BMP'],
   ['mandante', 'Mandante', 'client', 'Aprueba el EDP'],
-  ['gerencia', 'Gerencia', 'chart', 'Pregunta y decide'],
-  ['war', 'War room', 'gauge', 'Indicadores'],
-]
-
-const GUIA = [
-  ['capataz', 'Reporta las luminarias del techo', 'Como Ana Muñoz (piping y eléctrico): saca una foto y escribe que terminaste.'],
-  ['capataz', 'Di que no pudiste avanzar por lluvia', 'El agente registra la causa y te propone otra tarea.'],
-  ['ot', 'Mira cómo se libera el EDP', 'Con el avance físico listo, descarga el .zip con el PDF y la documentación.'],
-  ['mandante', 'Aprueba, observa y descarga la carpeta', 'Cada decisión queda trazada por partida.'],
-  ['plan', 'Importa la nueva revisión del programa', 'Las actividades de P6 se bajan solas a steps con la BMP.'],
-  ['gerencia', 'Pregunta cuánto facturamos', 'La respuesta llega en vivo y dice de dónde sale cada cifra.'],
-]
-// Demo 2: el avance está completo y lo que falta son documentos
-const GUIA_DOCS = [
-  ['ot', 'Pídele a Rito que consiga los documentos', 'Busca primero en lo que ya llegó y le pide el resto a Pedro Soto, con un borrador para firmar.'],
-  ['capataz', 'Responde el pedido como Pedro Soto', 'Toca "Mandar foto o PDF" en el mensaje de Rito: lo revisa y cierra el pedido.'],
-  ['ot', 'Haz seguimiento y descarga la carpeta', 'Si algo no llega, Rito recuerda y escala. Con todo listo, baja el .zip.'],
-  ['mandante', 'Aprueba, observa y descarga la carpeta', 'Cada decisión queda trazada por partida.'],
-  ['gerencia', 'Pregunta cuánto facturamos', 'La respuesta llega en vivo y dice de dónde sale cada cifra.'],
+  ['gerencia', 'Gerencia', 'chart', 'Indicadores e informes'],
 ]
 
 export default function App() {
@@ -173,7 +162,16 @@ export default function App() {
   const [err, setErr] = useState('')
   const [act, setAct] = useState(null)
   const [showCfg, setShowCfg] = useState(false)
-  const [guia, setGuia] = useState(true)
+  // Llevar a un pendiente: cambia de rol y de pestaña y, cuando se dibuja, deja el foco en él. Cada pantalla mira
+  // destino para abrir su pestaña; se borra al llegar para no volver a saltar en la próxima recarga
+  const [destino, setDestino] = useState(null)
+  const ir = (d) => { setRol(d.rol); setDestino({ ...d }) }
+  useEffect(() => destino?.foco ? llevarA(destino.foco, () => setDestino(null)) : undefined, [destino])
+  useEffect(() => {
+    const f = (e) => e.data === 'ver-pendientes' && ir({ rol: 'ot', tab: 'revisar', foco: '#ot-p-revisar .item:not(.quieto)' })
+    navigator.serviceWorker?.addEventListener('message', f)
+    return () => navigator.serviceWorker?.removeEventListener('message', f)
+  }, [])
 
   const load = () => api('/api/state').then(setS).catch((e) => setErr(e.message))
   useEffect(() => { load(); window.addEventListener('edp-refresh', load); return () => window.removeEventListener('edp-refresh', load) }, [])
@@ -234,15 +232,14 @@ export default function App() {
     const mismoEscenario = escenarioAntes.current === s.escenario
     escenarioAntes.current = s.escenario
     if (mismoEscenario && bandejaAntes.current !== null && bandeja > bandejaAntes.current)
-      avisarSupervisor({ titulo: `Rito: tienes ${bandeja} ${bandeja === 1 ? 'cosa' : 'cosas'} por revisar`, cuerpo: ultimoVivo.current || 'Entró algo nuevo a la bandeja de oficina técnica' })
+      avisarSupervisor({ titulo: `Rito: tienes ${pendientes(bandeja)} por revisar`, cuerpo: ultimoVivo.current || 'Entró algo nuevo a la bandeja de oficina técnica' })
     bandejaAntes.current = bandeja
     document.title = bandeja ? `(${bandeja}) Rito` : 'Rito'
   }, [bandeja, !s, s?.escenario]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!s) return <div className="loading">{err || 'Cargando la obra…'}</div>
   const cfg = s.settings
-  const ctx = { s, run, runAgent, act, load, setRol }
-  const guiaPasos = s.escenario === 'documentos' ? GUIA_DOCS : GUIA
+  const ctx = { s, run, runAgent, act, load, setRol, ir, destino }
 
   if (SOLO_CAPATAZ) return (
     <Ctx.Provider value={ctx}>
@@ -285,15 +282,7 @@ export default function App() {
         </aside>
 
         <div className="content">
-        {guia && (
-          <section className="guide">
-            <div className="guide-h"><b>Prueba la demo en {guiaPasos.length} pasos</b><button className="link" onClick={() => setGuia(false)}>Ocultar</button></div>
-            <ol>{guiaPasos.map(([r, t, d], i) => (
-              <li key={i} className={r === rol ? 'here' : ''}><button onClick={() => setRol(r)}><span className="n">{i + 1}</span><span><b>{t}</b><small>{d}</small></span></button></li>
-            ))}</ol>
-          </section>
-        )}
-
+        {rol !== 'capataz' && <Barra s={s} rol={rol} ir={ir} />}
         {err && <div className="banner err" role="alert">{err}<button className="link" onClick={() => setErr('')}>Cerrar</button></div>}
 
         <main className="main">
@@ -302,13 +291,12 @@ export default function App() {
           {rol === 'plan' && <Planificacion />}
           {rol === 'mandante' && <Mandante />}
           {rol === 'gerencia' && <Gerencia />}
-          {rol === 'war' && <WarRoom />}
           {rol === 'proyecto' && <Ficha />}
         </main>
         <footer className="foot">Rito, prototipo para Hack CChC 2026. Empresas, personas, teléfonos, precios, UF y fotos son sintéticos. El LLM interpreta; los montos los calcula el código.</footer>
         </div>
 
-        {['ot', 'plan', 'war'].includes(rol) && <ChatFlotante key={rol} rol={rol === 'war' ? 'gerencia' : 'ot'} />}
+        {['ot', 'plan'].includes(rol) && <ChatFlotante key={rol} rol="ot" />}
         {act && act.path !== '/api/gerencia' && <Activity a={act} />}
         {showCfg && <Config cfg={cfg} onClose={() => { setShowCfg(false); load() }} />}
         <TextDialog />
@@ -360,7 +348,7 @@ function Capataz() {
   const [enfocado, setEnfocado] = useState(() => { try { return localStorage.getItem(CLAVE_ENFOCADO) === '1' } catch { return false } })
   useEffect(() => { try { localStorage.setItem(CLAVE_ENFOCADO, enfocado ? '1' : '0') } catch { /* modo privado o sin almacenamiento */ } }, [enfocado])
   const vista = useRef(null)
-  // Al enfocar, la pantalla baja hasta el chat (la guía de la demo queda arriba)
+  // Al enfocar, la pantalla baja hasta el chat
   const alternar = () => { if (!enfocado) requestAnimationFrame(() => vista.current?.scrollIntoView({ block: 'start' })); setEnfocado(!enfocado) }
   const [crew, turno] = key.split('-')
   const c = s.cuadrillas.find((x) => x.id === crew)
@@ -455,13 +443,15 @@ function AppCapataz({ err, setErr }) {
       </header>
       {/* Si no está conectada, ni el escenario ni los pedidos de oficina técnica llegan al teléfono */}
       {!panel.abierto && <div className="solo-demo">
-        {s.escenarios && <b>{s.escenarios[s.escenario].nombre}</b>}
-        <span className={'solo-con' + (s.vivo?.conectado ? ' on' : '')} role="status">
-          <span className="punto" aria-hidden="true" />{s.vivo?.conectado ? 'Sincronizada con la web' : 'Sin conexión con la web'}
-        </span>
+        <div className="solo-estado">
+          {s.escenarios && <b>{s.escenarios[s.escenario].nombre}</b>}
+          <span className={'solo-con' + (s.vivo?.conectado ? ' on' : '')} role="status">
+            <span className="punto" aria-hidden="true" />{s.vivo?.conectado ? 'Sincronizada con la web' : 'Sin conexión con la web'}
+          </span>
+        </div>
         {Lentes && <button className="btn solo-lentes" onClick={() => Lentes.abrir({ base: import.meta.env.VITE_API_BASE || '', sala: new URLSearchParams(window.location.search).get('sala') || 'obra-demo', capataz: `${c.id}-${tu.id}`, nombre: tu.capataz, tareas: habladas })}>Usar lentes</button>}
       </div>}
-      {!panel.abierto && s.clima && <p className="solo-clima"><Icon n="rain" s={18} /><span><b>Hoy</b> {s.clima.hoy}. <b>Mañana</b> {s.clima.manana}.</span></p>}
+      {!panel.abierto && s.clima && <p className="solo-clima"><Icon n="rain" s={20} /><span><b>Hoy</b> {s.clima.hoy}. <b>Mañana</b> {s.clima.manana}.</span></p>}
       <AvisoVivo chat={`${c.id}-${tu.id}`} />
       <PedidosAbiertos chat={`${c.id}-${tu.id}`} onVer={setKey} />
       {err && <div className="banner err" role="alert">{err}<button className="link" onClick={() => setErr('')}>Cerrar</button></div>}
@@ -523,7 +513,7 @@ function PedidosAbiertos({ chat, onVer }) {
   const otros = Object.entries(abiertos.filter((p) => p.chat !== chat).reduce((a, p) => ({ ...a, [p.chat]: [...(a[p.chat] || []), p] }), {}))
   return (
     <div className="pedidos-abiertos" role="status">
-      {mios.length > 0 && <p><Icon n="alert" s={16} /><span><b>Oficina técnica te pidió {mios.length === 1 ? 'un documento' : `${mios.length} documentos`}:</b> {mios.map((p) => minus(p.documento)).join(', ')}. Responde con el botón en el mensaje de Rito.</span></p>}
+      {mios.length > 0 && <p><Icon n="alert" s={20} /><span><b>Oficina técnica te pidió {mios.length === 1 ? 'un documento' : `${mios.length} documentos`}:</b> {mios.map((p) => minus(p.documento)).join(', ')}. Responde con el botón en el mensaje de Rito.</span></p>}
       {otros.map(([k, ps]) => <p key={k}><span>Rito le pidió {ps.length === 1 ? 'un documento' : `${ps.length} documentos`} a <b>{ps[0].capataz}</b>.</span><button className="link" onClick={() => onVer(k)}>Ver su chat</button></p>)}
     </div>
   )
@@ -556,8 +546,8 @@ function useAvisosCapataz(key, setKey) {
       const d = e.detail || {}
       for (const p of d.pedido || []) {
         const mio = p.chat === actual.current
-        avisarCapataz({ chat: p.chat, titulo: mio ? 'Rito: oficina técnica te pidió documentos' : `Rito: pedido de documentos para ${p.capataz}`,
-          cuerpo: p.documentos.length ? p.documentos.join(', ') : 'Documentos para cerrar tus tareas' })
+        avisarCapataz({ chat: p.chat, titulo: p.documentos.length ? (mio ? 'Rito: oficina técnica te pidió documentos' : `Rito: pedido de documentos para ${p.capataz}`) : (mio ? 'Rito: oficina técnica te escribió' : `Rito: mensaje para ${p.capataz}`),
+          cuerpo: p.documentos.length ? p.documentos.join(', ') : 'Abre el chat para ver qué necesita' })
       }
       // Cualquier otra respuesta de oficina técnica a este capataz (validó, rechazó, Rito le escribió) también suena
       if (!d.pedido?.length && d.texto_capataz && d.chats?.includes(actual.current)) avisarCapataz({ chat: actual.current, titulo: 'Rito', cuerpo: d.texto_capataz })
@@ -869,7 +859,7 @@ function Cargar({ destino, documento, texto = 'Cargar documento', onCargar }) {
   )
 }
 function ValidacionEdp() {
-  const { s, run, runAgent } = useApp()
+  const { s, run, runAgent, ir, destino } = useApp()
   const v = s.validacion, r = v.resumen
   const porPedir = v.lineas.flatMap((l) => l.documentos).filter((d) => !d.pedido).length
   const recibidos = s.pedidos.filter((p) => p.estado === 'recibido' || p.estado === 'encontrado')
@@ -886,6 +876,25 @@ function ValidacionEdp() {
   const faltanMandante = v.cumplimiento.filter((d) => d.estado !== 'ok').length
   const faltan = r.documentos_faltantes + faltanMandante
   const cargar = useCargarDocumento()
+  // Las tarjetas de arriba filtran las partidas; al llegar desde otro lado se ven todas
+  const [elegido, setFiltro] = useState('')
+  // Si se resolvió todo lo filtrado, vuelven a verse todas
+  const filtro = v.lineas.some((l) => l.estado === elegido) ? elegido : ''
+  useEffect(() => { if (destino) setFiltro(destino.filtro || '') }, [destino])
+  const [q, setQ] = useState('')
+  useEffect(() => { if (destino) setQ('') }, [destino])
+  const delEstado = filtro ? v.lineas.filter((l) => l.estado === filtro) : v.lineas
+  const lineas = delEstado.filter((l) => coincide(q, l.codigo, l.descripcion, l.documentos.map((d) => `${d.documento} ${d.nombre}`)))
+  const verPartidas = (f) => ir({ rol: 'ot', tab: 'edp', filtro: f, foco: 'val-partidas' })
+  const docsPartidas = v.lineas.flatMap((l) => l.documentos.map((d) => ({ ...d, codigo: l.codigo })))
+  const docsMandante = v.cumplimiento.filter((d) => d.estado !== 'ok')
+  const delContrato = documentosDelContrato(s)
+  const tarjeta = (f, n, texto, monto) => n > 0
+    ? <button className={f} aria-pressed={filtro === f} onClick={() => (filtro === f ? setFiltro('') : verPartidas(f))}><b>{n}</b><span>{texto}</span><small>{mm(monto)}</small></button>
+    : <div className={f}><b>{n}</b><span>{texto}</span><small>{mm(monto)}</small></div>
+  const pedidoDe = (d) => d.pedido
+    ? <span className="tag observada">{d.pedido.escalado ? 'Escalado a oficina técnica' : d.pedido.recordatorios ? `Recordado a ${d.pedido.capataz} · ${d.pedido.recordado}` : `Pedido a ${d.pedido.capataz || 'terreno'} · ${d.pedido.hora}`}</span>
+    : <button className="btn sm" aria-label={`Pedir al capataz: ${d.documento} de ${d.nombre}`} onClick={() => pedir(d.step)}>Pedir al capataz</button>
   return (
     <section className="card val-edp" aria-labelledby="val-edp-h">
       <div className="card-h">
@@ -897,36 +906,59 @@ function ValidacionEdp() {
       {aviso && <p className="val-aviso" role="status"><Icon n="check" s={16} /><span>{aviso}</span><button className="link" onClick={() => setAviso('')}>Cerrar</button></p>}
       <EstadoEmision />
       <div className="val-res">
-        <div className="lista"><b>{r.listas}</b><span>partidas listas</span><small>{mm(r.monto_listo)}</small></div>
-        <div className="observada"><b>{r.observadas}</b><span>observadas</span><small>{mm(r.monto_observado)}</small></div>
-        <div className="bloqueada"><b>{r.bloqueadas}</b><span>bloqueadas</span><small>{mm(r.monto_bloqueado)}</small></div>
-        <div><b>{faltan}</b><span>{faltan === 1 ? 'documento falta' : 'documentos faltan'}</span><small>{r.documentos_faltantes} de partidas · {faltanMandante} del mandante</small><small>{r.documentos_pedidos} pedidos a terreno</small></div>
+        {tarjeta('lista', r.listas, r.listas === 1 ? 'partida lista' : 'partidas listas', r.monto_listo)}
+        {tarjeta('observada', r.observadas, r.observadas === 1 ? 'observada' : 'observadas', r.monto_observado)}
+        {tarjeta('bloqueada', r.bloqueadas, r.bloqueadas === 1 ? 'bloqueada' : 'bloqueadas', r.monto_bloqueado)}
+        {faltan > 0
+          ? <button onClick={() => ir({ rol: 'ot', tab: 'edp', foco: 'val-faltan' })}><b>{faltan}</b><span>{faltan === 1 ? 'documento falta' : 'documentos faltan'}</span><small>{r.documentos_faltantes} de partidas · {faltanMandante} del mandante</small><small>{r.documentos_pedidos} {r.documentos_pedidos === 1 ? 'pedido' : 'pedidos'} a terreno</small></button>
+          : <div><b>0</b><span>documentos faltan</span><small>Está todo cargado</small></div>}
       </div>
+
+      {faltan > 0 && <>
+        <h4 id="val-faltan">Documentos que faltan</h4>
+        <ul className="val-docs">
+          {docsPartidas.map((d) => (
+            <li key={d.step} id={`doc-${d.step}`}>
+              <span><b>{d.documento}</b><small>{d.codigo} · {d.nombre}</small></span>
+              {pedidoDe(d)}
+              <Cargar destino={{ step_id: d.step }} documento={`${d.documento} de ${d.nombre}`} onCargar={cargar} />
+            </li>))}
+          {docsMandante.map((d) => (
+            <li key={d.id} id={`doc-${d.id}`}>
+              <span><b>{d.documento}</b><small>Lo exige el contrato. Lo carga oficina técnica</small></span>
+              <Cargar destino={{ cumplimiento_id: d.id }} documento={d.documento} onCargar={cargar} />
+            </li>))}
+        </ul>
+      </>}
 
       <h4>Valores calculados</h4>
       <Controles items={v.controles} />
 
-      <h4>Partidas</h4>
-      <ul className="val-lin">{v.lineas.map((l) => (
-        <li key={l.codigo} className={l.estado}>
-          <details>
+      <div className="val-partidas" id="val-partidas">
+        <h4>Partidas{filtro && ` ${{ lista: 'listas', observada: 'observadas', bloqueada: 'bloqueadas' }[filtro]}`}</h4>
+        {filtro && <button className="link" onClick={() => verPartidas('')}>Ver todas</button>}
+      </div>
+      <Filtros etiqueta="Buscar partida" q={q} setQ={setQ} visibles={lineas.length} total={delEstado.length} />
+      <ul className="val-lin">{lineas.map((l) => (
+        <li key={l.codigo} id={`linea-${l.codigo}`} className={l.estado}>
+          <details open={['observada', 'bloqueada'].includes(filtro) || undefined}>
             <summary><span className="chev"><Icon n="chev" s={16} /></span><span className={'tag ' + l.estado}>{ETQ_LINEA[l.estado]}</span><b>{l.codigo}</b><span className="desc">{l.descripcion}</span><span className="monto">{mm(l.monto)}</span></summary>
             <Controles items={l.checks} />
             {l.documentos.length > 0 && <ul className="val-docs">{l.documentos.map((d) => (
               <li key={d.step}>
                 <span><b>{d.documento}</b><small>{d.nombre}</small></span>
-                {d.pedido ? <span className="tag observada">{d.pedido.escalado ? 'Escalado a oficina técnica' : d.pedido.recordatorios ? `Recordado a ${d.pedido.capataz} · ${d.pedido.recordado}` : `Pedido a ${d.pedido.capataz || 'terreno'} · ${d.pedido.hora}`}</span>
-                  : <button className="btn sm" aria-label={`Pedir al capataz: ${d.documento} de ${d.nombre}`} onClick={() => pedir(d.step)}>Pedir al capataz</button>}
+                {pedidoDe(d)}
                 <Cargar destino={{ step_id: d.step }} documento={`${d.documento} de ${d.nombre}`} onCargar={cargar} />
               </li>))}</ul>}
           </details>
         </li>))}</ul>
 
-      <h4>Documentos del mandante</h4>
+      <h4 id="val-mandante">Documentos del mandante</h4>
       <ul className="val-docs">{v.cumplimiento.map((d) => (
         <li key={d.id}>
           <span className={'tag ' + (d.estado === 'ok' ? 'lista' : 'bloqueada')}>{d.estado === 'ok' ? 'Cargado' : 'Falta'}</span>
           <span>{d.documento}</span>
+          <AbrirDoc c={delContrato.find((c) => c.id === d.id)} />
           {d.estado !== 'ok' && <Cargar destino={{ cumplimiento_id: d.id }} documento={d.documento} texto="Cargar" onCargar={cargar} />}
         </li>))}</ul>
 
@@ -941,9 +973,27 @@ function ValidacionEdp() {
   )
 }
 
+function AbrirDoc({ c }) {
+  return (c?.abrir || []).map((a, i) => (
+    <button key={i} className="btn sm" aria-label={`Ver PDF: ${a.texto}`} onClick={() => abrirArchivo(c.abrir, i)}>Ver {a.tipo === 'pdf' ? 'PDF' : 'foto'}{c.abrir.length > 1 && ` ${i + 1}`}</button>))
+}
+// El estado de pago se puede leer siempre. Mientras falte algo sale marcado como borrador; la carpeta sí espera
+function VerEdp() {
+  const { s } = useApp()
+  const nombre = nombreEdp(s)
+  return <button className="btn" onClick={() => abrirArchivo([{ clave: `edp|${Date.now()}`, nombre: `${nombre}.pdf`, tipo: 'pdf', texto: nombre, crear: () => edpPdf(s) }], 0)}>Ver el PDF{s.validacion.resumen.emitible ? '' : ' (borrador)'}</button>
+}
+
 // Pestañas accesibles (patrón WAI-ARIA): flechas, Inicio y Fin mueven la selección
 function Pestanas({ id, etiqueta, tabs, actual, onCambiar }) {
   const refs = useRef({})
+  // La pestaña activa siempre a la vista: se mueve la barra, no la página
+  useEffect(() => {
+    const t = refs.current[actual], barra = t?.parentElement
+    if (!barra) return
+    const a = t.getBoundingClientRect(), b = barra.getBoundingClientRect()
+    if (a.left < b.left || a.right > b.right) barra.scrollLeft += a.left - b.left - (b.width - a.width) / 2
+  }, [actual])
   const mover = (e) => {
     const ks = tabs.map((t) => t.id), i = ks.indexOf(actual)
     const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ks.length - 1 }[e.key]
@@ -958,13 +1008,13 @@ function Pestanas({ id, etiqueta, tabs, actual, onCambiar }) {
       {tabs.map((t) => (
         <button key={t.id} ref={(el) => (refs.current[t.id] = el)} role="tab" id={`${id}-t-${t.id}`} aria-controls={`${id}-p-${t.id}`}
           aria-selected={actual === t.id} tabIndex={actual === t.id ? 0 : -1} className={'tab' + (actual === t.id ? ' on' : '')} onClick={() => onCambiar(t.id)}>
-          {t.texto}{t.n > 0 && <span className="tab-n" aria-label={`, ${t.n} ${t.n === 1 ? 'pendiente' : 'pendientes'}`}>{t.n}</span>}
+          {t.texto}{t.n > 0 && <span className="tab-n" aria-label={`, ${t.unidad ? `${t.n} ${t.unidad}` : pendientes(t.n)}`}>{t.n}</span>}
         </button>))}
     </div>
   )
 }
-function Panel({ id, tab, children }) {
-  return <div role="tabpanel" id={`${id}-p-${tab}`} aria-labelledby={`${id}-t-${tab}`} tabIndex={0} className="tab-panel">{children}</div>
+function Panel({ id, tab, children, ...mas }) {
+  return <div {...mas} role="tabpanel" id={`${id}-p-${tab}`} aria-labelledby={`${id}-t-${tab}`} tabIndex={0} className="tab-panel">{children}</div>
 }
 function usePestana(clave, inicial) {
   const [t, setT] = useState(() => { try { return localStorage.getItem(clave) || inicial } catch { return inicial } })
@@ -1004,7 +1054,7 @@ function GestionMandante({ r, linea, compacto, setAviso }) {
   }
   const observada = r.estado === 'observada'
   return (
-    <div className={'item' + (r.estado === 'rechazada' ? ' alta' : '') + (compacto ? '' : ' apilado')}>
+    <div id={compacto ? `mandante-${r.codigo}` : undefined} className={'item' + (r.estado === 'rechazada' ? ' alta' : '') + (compacto ? '' : ' apilado')}>
       <div className={'item-k ' + (observada ? 'val' : 'alerta')}>{r.llego ? 'Llegó el respaldo' : ETQ_MANDANTE[r.estado]}</div>
       <div className="item-b">
         <b>{r.codigo} · {linea?.descripcion}</b>
@@ -1024,8 +1074,11 @@ function GestionMandante({ r, linea, compacto, setAviso }) {
 }
 
 function MandanteOt() {
+  const [q, setQ] = useState('')
   const { s } = useApp()
   const [aviso, setAviso] = useState('')
+  const conRespaldo = s.edp.lineas.filter((l) => l.monto > 0)
+  const calza = (l) => coincide(q, l.codigo, l.descripcion, respaldosDe(l, s).lista.map((x) => x.texto), l.respaldos.map((x) => x.nombre))
   const revisadas = s.edp.lineas.filter((l) => l.revision.estado !== 'pendiente' || l.revision.respuesta_ot)
   const pend = new Map(s.mandante_por_gestionar.map((r) => [r.codigo, r]))
   const lecciones = [...(s.lecciones || [])].reverse()
@@ -1051,6 +1104,14 @@ function MandanteOt() {
           )
         })}
       </div>
+      <DocumentosContrato s={s} />
+      <div className="card">
+        <h3>Respaldos que ve el mandante</h3>
+        <div className="row-btns"><VerEdp /></div>
+        <Filtros etiqueta="Buscar partida, tarea o documento" q={q} setQ={setQ} visibles={conRespaldo.filter(calza).length} total={conRespaldo.length} />
+        {conRespaldo.filter(calza).map((l) => (
+          <details key={l.codigo} className="resp-linea" open={q.trim().length > 1 || undefined}><summary>{l.codigo} · {l.descripcion}</summary><Respaldos linea={l} s={s} /></details>))}
+      </div>
       <div className="card">
         <h3>Lo que Rito aprendió del mandante</h3>
         <p className="muted">Cada comentario del mandante queda como lección. Rito la usa al revisar el próximo EDP y te avisa antes del corte.</p>
@@ -1065,13 +1126,17 @@ function MandanteOt() {
 }
 
 function Oficina() {
-  const { s, run, runAgent, setRol } = useApp()
+  const { s, run, runAgent, ir, destino } = useApp()
   const e = s.edp, t = e.totales, a = s.analisis_edp
+  const cargar = useCargarDocumento()
+  const [pedido, setPedido] = useState(null)
+  const siguiente = (b) => pasarFocoAlSiguiente(b, '#ot-p-revisar', '#ot-t-revisar')
   const step = (id) => s.steps.find((x) => x.id === id)
   const escalados = s.pedidos.filter((p) => p.escalado && p.estado === 'pedido')
   const { lentes, sinServicio } = useLentesEnrolados()
   const [abrir, setAbrir] = useState(false)
   const [tab, setTab] = usePestana('rito-ot-pestana', 'revisar')
+  useEffect(() => { if (destino?.rol === 'ot' && destino.tab) setTab(destino.tab) }, [destino]) // eslint-disable-line react-hooks/exhaustive-deps
   const r = s.validacion.resumen
   const linea = (c) => e.lineas.find((l) => l.codigo === c)
   const [aviso, setAviso] = useState('')
@@ -1087,6 +1152,59 @@ function Oficina() {
     document.addEventListener('visibilitychange', ver)
     return () => document.removeEventListener('visibilitychange', ver)
   }, [sinVer]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Filtros de Por revisar. Al llegar desde otro lado se limpian, para que lo buscado esté a la vista
+  const [q, setQ] = useState('')
+  const [tipo, setTipo] = useState('')
+  useEffect(() => { if (destino?.tab === 'revisar') { setQ(''); setTipo('') } }, [destino])
+  const bandeja = listaPendientes(s)
+  // Si el tipo elegido ya se resolvió entero, no puede esconder lo demás
+  const elegido = bandeja.some((x) => x.tipo === tipo) ? tipo : ''
+  const visibles = bandeja.filter((x) => (!elegido || x.tipo === elegido) && coincide(q, x.titulo, x.detalle, x.mas))
+  const vistos = new Set(visibles.map((x) => x.id))
+  const cuenta = (xs) => xs.filter((x) => !x.espera).length
+  const esperando = visibles.length - cuenta(visibles)
+  const ver = (t, id) => vistos.has(`${t}-${id}`)
+  const cncs = s.cnc.filter((x) => ver('cnc', x.id))
+  const avisos = (a?.alertas || []).filter((al) => vistos.has(idAviso(al)))
+  const porVer = (xs) => xs.filter((x) => !x.pedido), enEspera = (xs) => xs.filter((x) => x.pedido)
+  const tarjetaCnc = (x) => {
+      const crew = s.cuadrillas.find((c) => c.nombre === x.cuadrilla)
+      const suyo = crew && `${crew.id}-${crew.turnos.find((y) => y.capataz === x.capataz)?.id || 'D'}`
+      const ev = step(s.evidencias.find((y) => y.id === x.id)?.step_id)
+      return (
+        <div key={x.id} id={`cnc-${x.id}`} className={'item apilado' + (x.pedido ? ' quieto' : ' media')}>
+          <div className="item-k cnc">Sin avance</div>
+          <div className="item-b">
+            <b>{x.cuadrilla}, {x.turno.toLowerCase()}: {x.causa}</b>
+            <p className="muted">“{x.texto}”</p>
+            <div className="chips">{x.alternativa ? <span className="ok">Cambió a: {x.alternativa}</span> : <span>{x.n_alternativas} alternativas propuestas al capataz</span>}{x.imputable_mandante && <span className="warn">Respaldo para pedir aumento de plazo</span>}{x.pedido && <span className="ok">Le escribiste a {x.pedido.a} · {x.pedido.hora}</span>}</div>
+          </div>
+          <div className="item-a">
+            {ev && <button className="btn" onClick={() => ir(irATarea(ev))}>Ver la tarea</button>}
+            {!x.pedido && <button className="btn" onClick={(y) => setPedido({ boton: y.currentTarget, titulo: `${x.cuadrilla}: ${x.causa}`, chat: suyo, cnc: x.id, texto: `Vimos que no pudieron avanzar por ${minus(x.causa)}. ¿Cómo siguen? Si puedes, manda una foto de cómo quedó el frente.` })}>Pedir a la cuadrilla</button>}
+            <button className="btn" onClick={() => run(() => post('/api/pendiente/listo', { cnc: x.id }))}>Ya lo vi</button>
+          </div>
+        </div>
+      )
+  }
+  const tarjetaAviso = (al) => {
+      const d = destinoDeAviso(s, al)
+      return (
+        <div key={al.mensaje} id={idAviso(al)} className={'item apilado ' + (al.pedido ? 'quieto' : al.severidad)}>
+          <div className={'item-k ' + (al.severidad === 'alta' ? 'alerta' : 'cnc')}>Antes del corte</div>
+          <div className="item-b"><b>{al.mensaje}</b><p className="muted">{al.accion}{al.leccion && <> · aprendido de la lección {al.leccion}</>}</p>
+            {al.pedido && <div className="chips"><span className="ok">Le escribiste a {al.pedido.a} · {al.pedido.hora}</span></div>}</div>
+          <div className="item-a">
+            <button className="btn" aria-label={`Ver qué pasa: ${al.mensaje}`} onClick={() => ir(d.ir)}>Ver qué pasa</button>
+            {d.contrato && <Cargar destino={{ cumplimiento_id: d.contrato.id }} documento={d.contrato.documento} onCargar={cargar} />}
+            {!al.pedido && (d.falta
+              ? <button className="btn primary" onClick={async () => { const x = await run(() => post('/api/edp/pedir-respaldo', { step_id: d.falta.step })); if (x) setAviso(x.a.length ? `Rito se lo pidió a ${x.a[0].capataz} por su chat.` : 'Ese documento ya estaba pedido. Rito le hace seguimiento.') }}>Pedir a la cuadrilla</button>
+              : <button className="btn" onClick={(y) => setPedido({ boton: y.currentTarget, titulo: al.mensaje, step: d.step, chat: d.chat, aviso: al.mensaje })}>Pedir a la cuadrilla</button>)}
+            <button className="btn" onClick={() => run(() => post('/api/pendiente/listo', { aviso: al.mensaje }))}>Ya lo vi</button>
+          </div>
+        </div>
+      )
+  }
   const irA = (k) => { setTab(k); setTimeout(() => document.getElementById(`ot-t-${k}`)?.focus(), 0) }
   const tabs = [
     { id: 'revisar', texto: 'Por revisar', n: s.bandeja_total },
@@ -1102,16 +1220,22 @@ function Oficina() {
     <div className="ot">
       <div className="ot-main">
         <div className="hello">
-          <h2>{s.bandeja_total ? `Tienes ${s.bandeja_total} ${s.bandeja_total === 1 ? 'cosa' : 'cosas'} por revisar` : 'Bandeja al día'}</h2>
+          <h2>{s.bandeja_total
+            ? <button className="h-link" onClick={() => ir({ rol: 'ot', tab: 'revisar', foco: '#ot-p-revisar .item:not(.quieto)' })}>Tienes {pendientes(s.bandeja_total)} por revisar <Icon n="chev" s={20} /></button>
+            : 'Bandeja al día'}</h2>
           <p className="muted">Nadie armó planillas: el agente juntó solo lo que necesita una decisión humana.</p>
         </div>
+        <Semaforo s={s} ir={ir} />
         {graves.length > 0 && tab !== 'seguridad' && <div className="seg-urgente" role="alert"><Icon n="alert" s={20} /><span><b>{graves[0].sigue ? 'El peligro sigue, según el capataz.' : graves.length === 1 ? 'Hay un aviso grave de seguridad sin tomar.' : `Hay ${graves.length} avisos graves de seguridad sin tomar.`}</b> {graves[0].capataz}: {graves[0].texto}</span><button className="btn" onClick={() => irA('seguridad')}>Ver el aviso</button></div>}
         <Pestanas id="ot" etiqueta="Oficina técnica" tabs={tabs} actual={tab} onCambiar={setTab} />
         <div role="status">{aviso && <p className="val-aviso"><Icon n="check" s={16} /><span>{aviso}</span><button className="link" onClick={() => setAviso('')}>Cerrar</button></p>}</div>
 
-        {tab === 'revisar' && <Panel id="ot" tab="revisar">
-        {s.pendientes.map((ev) => (
-          <div key={ev.id} className="item">
+        {tab === 'revisar' && <Panel id="ot" tab="revisar" onClickCapture={(ev) => { const b = ev.target.closest('.item button'); if (b) siguiente(b) }}>
+        {(bandeja.length > 1 || q || elegido) && <Filtros etiqueta="Buscar en mis pendientes" q={q} setQ={setQ} valor={elegido} setValor={setTipo} visibles={cuenta(visibles)} total={cuenta(bandeja)} nota={esperando ? `${esperando} esperando respuesta` : ''}
+          opciones={Object.entries(TIPOS_PENDIENTE).filter(([id]) => bandeja.some((x) => x.tipo === id)).map(([id, texto]) => ({ id, texto, n: cuenta(bandeja.filter((x) => x.tipo === id)) }))} />}
+        {bandeja.length > 0 && !vistos.size && <div className="item ghost"><div className="item-b"><b>Ningún pendiente coincide con tu búsqueda.</b></div></div>}
+        {s.pendientes.filter((ev) => ver('avance', ev.id)).map((ev) => (
+          <div key={ev.id} id={`avance-${ev.id}`} className="item">
             <div className="item-k val">Validar avance</div>
             {ev.imagenes?.[0] && <img src={ev.imagenes[0]} alt="Evidencia" onClick={() => verFoto(ev.imagenes[0])} />}
             <div className="item-b">
@@ -1126,50 +1250,35 @@ function Oficina() {
           </div>
         ))}
 
-        {s.mandante_por_gestionar.map((m) => <GestionMandante key={'m' + m.codigo} r={m} linea={linea(m.codigo)} compacto setAviso={setAviso} />)}
+        {s.mandante_por_gestionar.filter((m) => ver('mandante', m.codigo)).map((m) => <GestionMandante key={'m' + m.codigo} r={m} linea={linea(m.codigo)} compacto setAviso={setAviso} />)}
 
-        {escalados.map((p) => (
-          <div key={'e' + p.id} className="item alta">
+        {escalados.filter((p) => ver('documento', p.id)).map((p) => (
+          <div key={'e' + p.id} id={`documento-${p.id}`} className="item alta">
             <div className="item-k alerta">Documento sin respuesta</div>
             <div className="item-b"><b>{p.documento}: {step(p.step_id)?.nombre}</b>
               <p className="muted">Rito se lo pidió a {p.capataz} a las {p.hora} y le recordó a las {p.recordado}. Llama al supervisor o carga el documento en la validación del EDP.</p></div>
-            <div className="item-a"><button className="btn" onClick={() => irA('edp')}>Ir a la validación</button></div>
+            <div className="item-a"><button className="btn" onClick={() => ir({ rol: 'ot', tab: 'edp', foco: `doc-${p.step_id}` })}>Ver el documento</button></div>
           </div>
         ))}
 
-        {s.cnc.map((x) => (
-          <div key={x.id} className="item">
-            <div className="item-k cnc">Sin avance</div>
-            <div className="item-b">
-              <b>{x.cuadrilla}, {x.turno.toLowerCase()}: {x.causa}</b>
-              <p className="muted">“{x.texto}”</p>
-              <div className="chips">{x.alternativa ? <span className="ok">Cambió a: {x.alternativa}</span> : <span>{x.n_alternativas} alternativas propuestas al capataz</span>}{x.imputable_mandante && <span className="warn">Respaldo para pedir aumento de plazo</span>}</div>
-            </div>
-          </div>
-        ))}
+        {porVer(cncs).map(tarjetaCnc)}
 
-        {s.plan.propuestas.filter((x) => x.estado === 'pendiente').map((x) => (
-          <div key={'p' + x.id} className="item">
+        {s.plan.propuestas.filter((x) => ver('nueva', x.id)).map((x) => (
+          <div key={'p' + x.id} id={`nueva-${x.id}`} className="item">
             <div className="item-k val">Tarea nueva</div>
             <div className="item-b">
               <b>{x.nombre}</b>
               <p className="muted">{x.origen} · {x.motivo || 'sin motivo'}</p>
               <div className="chips"><span>{x.raf ? `Partida ${x.raf}` : 'Falta partida BMP'}</span><span>{x.cwp || 'Falta paquete'}</span><span className="warn">Quedará fuera del PBC</span></div>
             </div>
-            <div className="item-a"><button className="btn primary" onClick={() => setRol('plan')}>Revisar en planificación</button></div>
+            <div className="item-a"><button className="btn primary" onClick={() => ir({ rol: 'plan', tab: 'nueva', foco: 'plan-nueva' })}>Revisar en planificación</button></div>
           </div>
         ))}
 
-        {(a?.alertas || []).map((al, i) => {
-          const falt = e.faltantes.find((f) => f.step.startsWith(al.partida) || al.mensaje.includes(f.nombre))
-          return (
-            <div key={'a' + i} className={'item ' + al.severidad}>
-              <div className="item-k alerta">Antes del corte</div>
-              <div className="item-b"><b>{al.mensaje}</b><p className="muted">{al.accion}{al.leccion && <> · aprendido de la lección {al.leccion}</>}</p></div>
-              {falt && <div className="item-a"><button className="btn" onClick={() => run(() => post('/api/edp/pedir-respaldo', { step_id: falt.step }))}>Pedir a la cuadrilla</button></div>}
-            </div>
-          )
-        })}
+        {porVer(avisos).map(tarjetaAviso)}
+        {(enEspera(cncs).length > 0 || enEspera(avisos).length > 0) && <h3 className="espera-t">Esperando respuesta</h3>}
+        {enEspera(cncs).map(tarjetaCnc)}
+        {enEspera(avisos).map(tarjetaAviso)}
         {!s.bandeja_total && <div className="item ghost"><div className="item-b"><b>No hay avances por validar ni pedidos del mandante.</b><p className="muted">Lo que reporten los capataces aparece aquí al tiro.</p></div></div>}
         {!a && <div className="item ghost"><div className="item-b"><b>El EDP del mes ya está calculado.</b><p className="muted">Pídele al agente financiero que lo revise: te dirá qué observaría el mandante y qué falta antes del corte.</p></div>
           <div className="item-a"><button className="btn primary" onClick={() => runAgent('El agente financiero está revisando el EDP', '/api/edp/generar')}><Icon n="spark" s={16} /> Revisar con IA</button></div></div>}
@@ -1188,10 +1297,11 @@ function Oficina() {
             <Bim rollup={s.rollup} cwas={s.plan.cwas} partidas={s.partidas} fotos={s.fotos_iwp} onFoto={verFoto} montaje={s.montaje} run={run} ver={verIwp} />
           </div>
           <div className="card">
-            <div className="card-h"><h3>Avance por área</h3><button className="link" onClick={() => setAbrir(!abrir)}>{abrir ? 'Ver menos' : 'Ver paquetes'}</button></div>
+            <div className="card-h" id="avance-areas"><h3>Avance por área</h3><button className="link" onClick={() => setAbrir(!abrir)}>{abrir ? 'Ver menos' : 'Ver paquetes'}</button></div>
             <Areas abrir={abrir} />
           </div>
         </Panel>}
+        {pedido && <PedirCuadrilla s={s} pedido={pedido} run={run} onClose={() => setPedido(null)} onListo={(t) => { setAviso(t); siguiente(pedido.boton) }} />}
       </div>
 
       <aside className="ot-side">
@@ -1213,7 +1323,7 @@ function Oficina() {
         </div>
         <div className="card">
           <h3>Documentos del mandante</h3>
-          <ul className="check">{s.validacion.cumplimiento.map((d) => <li key={d.id} className={'c-' + d.estado}><i />{d.documento}</li>)}</ul>
+          <ul className="check">{s.validacion.cumplimiento.map((d) => <li key={d.id} className={'c-' + d.estado}><i /><span>{d.documento}{d.estado !== 'ok' && <small className="muted"> · falta</small>}</span>{d.estado === 'ok' ? <AbrirDoc c={documentosDelContrato(s).find((c) => c.id === d.id)} /> : <button className="btn sm" aria-label={`Ir a cargar: ${d.documento}`} onClick={() => ir({ rol: 'ot', tab: 'edp', foco: `doc-${d.id}` })}>Cargar</button>}</li>)}</ul>
         </div>
         <div className="card">
           <h3>Producción por turno hoy</h3>
@@ -1248,7 +1358,7 @@ function DescargaEdp({ primary, compacto }) {
         await descargar(await edpZip(s), `${base}.zip`)
         setM('Carpeta del EDP descargada: PDF y documentación.')
       } else {
-        await descargar(await edpPdf(s), `${base}.pdf`)
+        await descargar(await edpPdf(s), `${base}${r.emitible ? '' : '-borrador'}.pdf`)
         setM('PDF listo.')
       }
     } catch (e) {
@@ -1263,8 +1373,8 @@ function DescargaEdp({ primary, compacto }) {
       <button className={'btn' + (primary ? ' primary' : '')} disabled={bloqueado} aria-describedby={!r.emitible ? id : undefined} onClick={bajar(true)}>
         <Icon n="down" s={16} /> {armando ? 'Armando la carpeta…' : 'Descargar EDP y documentación (.zip)'}
       </button>
-      {!compacto && <button className="link" disabled={bloqueado} onClick={bajar(false)}>Solo el PDF del EDP</button>}
-      {!r.emitible && <small id={id} className="muted">Aún no se puede emitir: {motivoCorto(r)}.</small>}
+      {!compacto && <button className="link" disabled={armando} onClick={bajar(false)}>Solo el PDF del EDP{r.emitible ? '' : ' (borrador)'}</button>}
+      {!r.emitible && <small id={id} className="muted">La carpeta aún no se puede emitir: {motivoCorto(r)}.</small>}
       {m && <small className="muted" role="status">{m}</small>}
     </>
   )
@@ -1333,9 +1443,14 @@ const ACC = [['aprobada', 'Aprobar'], ['observada', 'Aprobar con observación'],
 const EST = { pendiente: 'Por revisar', aprobada: 'Aprobada', observada: 'Aprobada con observación', respaldo: 'Respaldo pedido', rechazada: 'Rechazada' }
 
 function Mandante() {
-  const { s, run } = useApp()
+  const { s, run, destino } = useApp()
   const e = s.edp, t = e.totales
   const lineas = e.lineas.filter((l) => l.monto > 0)
+  const [q, setQ] = useState('')
+  const [estado, setEstado] = useState('')
+  useEffect(() => { if (destino) { setQ(''); setEstado('') } }, [destino])
+  const cuantas = (x) => lineas.filter((l) => l.revision.estado === x).length
+  const vistas = lineas.filter((l) => (!estado || !cuantas(estado) || l.revision.estado === estado) && coincide(q, l.codigo, l.descripcion, l.faltantes.map((x) => `${x.documento} ${x.nombre}`), l.respaldos.map((x) => [x.nombre, ...x.docs].join(' '))))
   const rev = lineas.filter((l) => l.revision.estado !== 'pendiente').length
   return (
     <div className="mand">
@@ -1345,16 +1460,20 @@ function Mandante() {
           <h2>Estado de pago N° {e.numero}</h2>
           <p className="muted">Período {e.periodo.split(' a ').map(fecha).join(' al ')}. Cada partida trae su evidencia de terreno y su cálculo según la base de medición y pago.</p>
         </div>
-        <div className="doc-tot">
+        <div className="doc-tot" id="mand-carpeta">
           <small className="muted">Neto a facturar</small><div className="neto">{mm(t.neto)}</div>
           <small className="muted">Aprobable hoy (bruto): {mm(t.aprobable_hoy)}</small>
-          <DescargaEdp primary />
+          <VerEdp />
+          <DescargaEdp primary compacto />
         </div>
       </div>
+      <DocumentosContrato s={s} />
       <div className="progress-rev"><Bar v={rev / (lineas.length || 1)} /><small className="muted">{rev} de {lineas.length} partidas revisadas. Puedes aprobar lo que está bien y facturar eso ya, sin devolver todo el EDP.</small></div>
+      <Filtros etiqueta="Buscar partida, tarea o documento" q={q} setQ={setQ} valor={cuantas(estado) ? estado : ''} setValor={setEstado} visibles={vistas.length} total={lineas.length}
+        opciones={Object.entries(EST).map(([id, texto]) => ({ id, texto, n: cuantas(id) })).filter((o) => o.n)} />
       <div className="lines">
-        {lineas.map((l) => (
-          <div key={l.codigo} className={'line st-' + l.revision.estado}>
+        {vistas.map((l) => (
+          <div key={l.codigo} id={`mand-${l.codigo}`} className={'line st-' + l.revision.estado}>
             <div className="line-a">
               <small className="muted">{l.codigo} · {l.tipo === 'suma_alzada' ? 'suma alzada' : 'precio unitario'}</small>
               <b>{l.descripcion}</b>
@@ -1367,16 +1486,18 @@ function Mandante() {
             <div className="line-b">
               <span className={'state ' + l.revision.estado}>{EST[l.revision.estado]}</span>
               <div className="acc">{ACC.map(([id, lab]) => (
-                <button key={id} className={'btn sm ' + (l.revision.estado === id ? 'on ' + id : '')} onClick={async () => {
+                <button key={id} className={'btn sm ' + (l.revision.estado === id ? 'on ' + id : '')} onClick={async (ev) => {
+                  const boton = ev.currentTarget
                   const c = id === 'aprobada' ? '' : await askText(lab, id === 'observada' ? 'Oficina técnica verá tu comentario y Rito lo tendrá en cuenta en los próximos EDP.' : 'Oficina técnica lo verá en su bandeja: lo resuelve o se lo pide a la cuadrilla.')
-                  if (c !== null) run(() => post(`/api/edp/linea/${l.codigo}`, { accion: id, comentario: c }))
+                  if (c === null) return
+                  if (estado) pasarFocoAlSiguiente(boton, '.mand', '.mand .filtros input', '.line')
+                  run(() => post(`/api/edp/linea/${l.codigo}`, { accion: id, comentario: c }))
                 }}>{lab}</button>))}</div>
             </div>
             <Respaldos linea={l} s={s} />
           </div>
         ))}
       </div>
-      <DocumentosContrato s={s} />
     </div>
   )
 }
@@ -1384,8 +1505,59 @@ function Mandante() {
 /* ============================================================ GERENCIA */
 const SUG = ['¿Cuánto facturamos este mes y cuánto ahorramos en factoring?', '¿Por qué vamos atrasados y qué hacemos?', '¿Qué partidas puede observar el mandante?', 'Si llueve mañana, ¿qué conviene adelantar?']
 
+const TABS_GER = [{ id: 'resumen', texto: 'Resumen' }, { id: 'indicadores', texto: 'Indicadores' }, { id: 'supuestos', texto: '¿Qué pasaría si…?' }, { id: 'informes', texto: 'Informes' }]
 function Gerencia() {
-  const { s, runAgent, act } = useApp()
+  const { s } = useApp()
+  const [tab, setTab] = usePestana('rito-ger-pestana', 'resumen')
+  return (
+    <div className="ger-wrap">
+      <div className="hello"><h2>Gerencia</h2><p className="muted">Cómo va la obra, los indicadores de la reunión semanal y los informes para llevar.</p></div>
+      <Pestanas id="ger" etiqueta="Gerencia" tabs={TABS_GER.map((t) => (t.id === 'indicadores' ? { ...t, n: s.warroom.tiles.filter((x) => x.estado === 'critico').length, unidad: 'en estado crítico' } : t))} actual={tab} onCambiar={setTab} />
+      {tab === 'resumen' && <Panel id="ger" tab="resumen"><ResumenGerencia verInformes={() => { setTab('informes'); document.getElementById('ger-t-informes')?.focus() }} /></Panel>}
+      {tab === 'indicadores' && <Panel id="ger" tab="indicadores"><Indicadores /></Panel>}
+      {tab === 'supuestos' && <Panel id="ger" tab="supuestos"><WhatIf /></Panel>}
+      {tab === 'informes' && <Panel id="ger" tab="informes"><Informes /></Panel>}
+      {tab !== 'resumen' && <ChatFlotante rol="gerencia" />}
+    </div>
+  )
+}
+
+// Se leen en pantalla o se bajan en PDF
+function BotonesInforme({ inf }) {
+  const { s } = useApp()
+  const [m, setM] = useState('')
+  const bajar = async () => {
+    setM('Armando el PDF…')
+    try {
+      await descargar(await inf.crear(s), `${inf.nombre.replace(/[()°]/g, '').replaceAll(' ', '-')}-${s.proyecto.hoy}.pdf`)
+      setM('PDF descargado.')
+    } catch (e) { setM(e?.code === 'declined' ? 'Descarga cancelada.' : 'No se pudo descargar. Prueba con Ver.') }
+  }
+  return (
+    <>
+      <div className="row-btns">
+        <button className="btn primary" aria-label={`Descargar PDF: ${inf.nombre}`} onClick={bajar}><Icon n="down" s={16} /> Descargar PDF</button>
+        <button className="btn" aria-label={`Ver: ${inf.nombre}`} onClick={() => abrirArchivo([{ clave: `${inf.id}|${Date.now()}`, nombre: `${inf.nombre}.pdf`, tipo: 'pdf', texto: inf.nombre, crear: () => inf.crear(s) }], 0)}>Ver</button>
+      </div>
+      <small className="muted" role="status">{m}</small>
+    </>
+  )
+}
+function Informes() {
+  const { s } = useApp()
+  return (
+    <ul className="informes">{INFORMES.map((inf) => ({ ...inf, nombre: inf.titulo?.(s) || inf.nombre })).map((inf) => (
+      <li key={inf.id} className="card">
+        <h3>{inf.nombre}</h3>
+        <small className="muted">{inf.para}</small>
+        <p>{inf.trae}</p>
+        <BotonesInforme inf={inf} />
+      </li>))}</ul>
+  )
+}
+
+function ResumenGerencia({ verInformes }) {
+  const { s, runAgent } = useApp()
   const k = s.kpis, m = s.resumen_manana
   return (
     <div className="ger">
@@ -1397,7 +1569,7 @@ function Gerencia() {
           <div className="good"><small>EDP del mes</small><b>{mm(s.edp.totales.neto)}</b><span>confección 0 HH</span></div>
         </div>
         <div className="card">
-          <h3>Si el ritmo sigue, terminamos el {fecha(k.termino_proyectado)}</h3>
+          <div className="card-h"><h3>Si el ritmo sigue, terminamos el {fecha(k.termino_proyectado)}</h3><button className="btn sm" onClick={verInformes}>Informes en PDF</button></div>
           <CurvaS data={s.curva_s} />
           <div className="impact">
             <div><small>Multas</small><b>{mm(k.impacto_multas)}</b></div>
@@ -1495,20 +1667,23 @@ function Config({ cfg, onClose }) {
 /* ============================================================ PLANIFICACIÓN */
 const EST_IMP = { igual: ['Sin cambios', ''], cambio: ['Cambió fecha', 'warn'], nueva: ['Nueva', 'ok'], sin_raf: ['Sin partida BMP', 'bad'], sin_cwp: ['Sin paquete', 'bad'], aplicada: ['Aplicada', 'ok'] }
 function Planificacion() {
-  const { s, run, runAgent } = useApp()
+  const { s, run, runAgent, ir, destino } = useApp()
   const p = s.plan
+  // El buscador es el mismo en Programa, Trisemanal y BMP: lo escrito se conserva al cambiar de pestaña
+  const [q, setQ] = useState('')
+  const [solo, setSolo] = useState('')
+  const [cuad, setCuad] = useState('')
   const [tab, setTab] = useState('gantt')
   const [vistaGantt, setVistaGantt] = useState(VISTA_GANTT)
-  // Al venir desde la carta Gantt, la actividad queda a la vista y con el foco. Una sola vez, no en cada recarga
-  const desdeGantt = useRef(false)
-  const botonAbierta = useRef(null)
   const [abierta, setAbierta] = useState(null)
   useEffect(() => {
-    if (!desdeGantt.current || tab !== 'cadena' || !botonAbierta.current) return
-    desdeGantt.current = false
-    botonAbierta.current.scrollIntoView({ block: 'center' })
-    botonAbierta.current.focus({ preventScroll: true })
-  }, [tab, abierta])
+    if (destino?.rol !== 'plan') return
+    setQ('')
+    setSolo('')
+    setCuad('')
+    if (destino.tab) setTab(destino.tab)
+    if (destino.iwp) setAbierta(destino.iwp)
+  }, [destino])
   const [rafs, setRafs] = useState({})
   const [revTxt, setRevTxt] = useState('')
   const fileRef = useRef(null)
@@ -1534,6 +1709,13 @@ function Planificacion() {
   const onFile = async (e) => { const f = e.target.files[0]; if (!f) return; importar(await f.text(), f.name); e.target.value = '' }
   const imp = p.importacion
   const nPend = p.propuestas.filter((x) => x.estado === 'pendiente').length
+  const acts = p.actividades.filter((a) => coincide(q, a.codigo, a.iwp, a.nombre, a.raf, a.cwp, s.steps.filter((x) => x.iwp === a.iwp).map((x) => `${x.id} ${x.etapa}`)))
+  const items = p.trisemanal.semanas.flatMap((w) => w.items)
+  const nombreCuadrilla = (id) => s.cuadrillas.find((c) => c.id === id)?.nombre || ''
+  const deSolo = (i) => !solo || (solo === 'r') === i.restricciones.length > 0
+  const triBase = (i) => (!cuad || i.cuadrilla === cuad) && coincide(q, i.id, i.nombre, i.sub, nombreCuadrilla(i.cuadrilla), i.restricciones)
+  const triVe = (i) => deSolo(i) && triBase(i)
+  const bmp = p.bmp.filter((f) => coincide(q, f.raf, f.componente, f.grupo, f.sub, f.etapa, f.evidencia))
   const TABS = [['gantt', 'Carta Gantt'], ['cadena', 'Programa → steps → EDP'], ['tri', 'Trisemanal'], ['nueva', `Tareas nuevas${nPend ? ` (${nPend})` : ''}`], ['bmp', 'BMP estándar'], ['contrato', 'Contrato']]
   return (
     <div className="plan">
@@ -1581,22 +1763,23 @@ function Planificacion() {
 
       <nav className="subtabs">{TABS.map(([id, l]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{l}</button>)}</nav>
 
-      {tab === 'gantt' && <Gantt s={s} recientes={recientes} vista={vistaGantt} setVista={setVistaGantt} onVer={(iwp) => { desdeGantt.current = true; setAbierta(iwp); setTab('cadena') }} />}
+      {tab === 'gantt' && <Gantt s={s} recientes={recientes} vista={vistaGantt} setVista={setVistaGantt} onVer={(iwp) => ir({ rol: 'plan', tab: 'cadena', iwp, foco: `act-${iwp}` })} />}
 
       {tab === 'cadena' && (
         <div className="card">
           <p className="muted">Toca una actividad para ver cómo se baja a steps, cuánto pesa cada uno en avance físico y en pago, y qué evidencia pide el mandante. El porcentaje incluye lo que reportó el capataz; en ámbar, lo que aún espera validación del supervisor.</p>
+          <Filtros etiqueta="Buscar actividad, step o partida" q={q} setQ={setQ} visibles={acts.length} total={p.actividades.length} />
           <div className="acts">{p.cwps.map((c) => {
-            const acts = p.actividades.filter((a) => a.cwp === c.id)
-            return acts.length > 0 && (
+            const suyas = acts.filter((a) => a.cwp === c.id)
+            return suyas.length > 0 && (
               <div key={c.id} className="act-g">
                 <div className="act-gh"><b>{c.id}</b> {c.nombre} <small className="muted">· {c.cwa}</small></div>
-                {acts.map((a) => {
+                {suyas.map((a) => {
                   const ss = s.steps.filter((x) => x.iwp === a.iwp), r = s.rollup.iwp[a.iwp]
                   const open = abierta === a.iwp
                   return (
                     <div key={a.iwp} className={'act' + (open ? ' open' : '') + (recientes.includes(a.iwp) ? ' vivo' : '')}>
-                      <button className="act-h" ref={open ? botonAbierta : undefined} onClick={() => setAbierta(open ? null : a.iwp)}>
+                      <button className="act-h" id={`act-${a.iwp}`} aria-expanded={open} onClick={() => setAbierta(open ? null : a.iwp)}>
                         <span className="code">{a.codigo}</span>
                         <span className="act-n"><b>{a.nombre}</b><small>{a.iwp} · {a.raf} · {num(a.cantidad)} {s.partidas.find((x) => x.codigo === a.raf)?.unidad} · {fecha(a.inicio)} a {fecha(a.fin)}</small></span>
                         {a.fuera_pbc && <span className="tag warn">Fuera del PBC</span>}
@@ -1612,7 +1795,7 @@ function Planificacion() {
                           <tbody>{ss.map((x) => {
                             const valor = a.cantidad * (s.partidas.find((q) => q.codigo === x.partida)?.precio || 0) * x.credito_pct / 100
                             return (
-                              <tr key={x.id}><td><b>{x.etapa}</b><br /><small className="muted">{x.id}</small></td><td>{x.sub}</td><td>{x.peso_hh}%</td><td>{x.credito_pct}%</td><td><small>{x.evidencia_exigida}</small></td><td><small>{fecha(x.inicio)} a {fecha(x.fin)}</small></td><td><Bar v={x.avance} rep={x.reportado} /><small>{pct(x.reportado ?? x.avance)}{porValidar(x.reportado, x.avance) && ` · validado ${pct(x.avance)}`}</small></td><td>{mm(valor)}</td></tr>)
+                              <tr key={x.id} id={`step-${x.id}`}><td><b>{x.etapa}</b><br /><small className="muted">{x.id}</small></td><td>{x.sub}</td><td>{x.peso_hh}%</td><td>{x.credito_pct}%</td><td><small>{x.evidencia_exigida}</small></td><td><small>{fecha(x.inicio)} a {fecha(x.fin)}</small></td><td><Bar v={x.avance} rep={x.reportado} /><small>{pct(x.reportado ?? x.avance)}{porValidar(x.reportado, x.avance) && ` · validado ${pct(x.avance)}`}</small></td><td>{mm(valor)}</td></tr>)
                           })}</tbody>
                         </table>
                       )}
@@ -1630,28 +1813,33 @@ function Planificacion() {
             <button className="btn primary" onClick={() => { setRevTxt(''); runAgent('El agente de planificación revisa restricciones', '/api/plan/revisar', {}, setRevTxt) }}><Icon n="spark" s={16} /> Revisar con IA</button>
           </div>
           {(revTxt || p.revision_plan) && <div className="card ai-out"><Md text={revTxt || p.revision_plan.texto} />{!revTxt && <Meta meta={p.revision_plan.meta} />}</div>}
+          <Filtros etiqueta="Buscar tarea o restricción" q={q} setQ={setQ} activo={Boolean(cuad)} alLimpiar={() => setCuad('')} valor={solo} setValor={setSolo} visibles={items.filter(triVe).length} total={items.length}
+            opciones={[{ id: 'l', texto: 'Listas', n: items.filter((i) => triBase(i) && !i.restricciones.length).length }, { id: 'r', texto: 'Con restricción', n: items.filter((i) => triBase(i) && i.restricciones.length).length }]}>
+            <select aria-label="Cuadrilla" value={cuad} onChange={(e) => setCuad(e.target.value)}><option value="">Todas las cuadrillas</option>{s.cuadrillas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
+          </Filtros>
           <div className="tri">{p.trisemanal.semanas.map((w, k) => (
             <div key={k} className="tri-col">
-              <div className="tri-h"><b>Semana {k + 1}</b><small>{fecha(w.desde)} a {fecha(w.hasta)}</small><small>{w.items.filter((i) => !i.restricciones.length).length} listas · {w.items.filter((i) => i.restricciones.length).length} con restricción</small></div>
-              {w.items.map((i) => (
-                <div key={i.id} className={'tri-i' + (i.restricciones.length ? ' r' : '')}>
+              <div className="tri-h"><b>Semana {k + 1}</b><small>{fecha(w.desde)} a {fecha(w.hasta)}</small><small>{((n) => `${n} ${n === 1 ? 'lista' : 'listas'}`)(w.items.filter((i) => triVe(i) && !i.restricciones.length).length)} · {w.items.filter((i) => triVe(i) && i.restricciones.length).length} con restricción</small></div>
+              {w.items.filter(triVe).map((i) => (
+                <button key={i.id} className={'tri-i' + (i.restricciones.length ? ' r' : '')} onClick={() => ir(irATarea(i))}>
                   <b>{i.nombre}</b>
                   <small className="muted">{s.cuadrillas.find((c) => c.id === i.cuadrilla)?.nombre} · {i.sub} · {pct(i.reportado ?? i.avance)}{porValidar(i.reportado, i.avance) && ` (validado ${pct(i.avance)})`}</small>
                   {i.restricciones.map((r, j) => <small key={j} className="rx">{r}</small>)}
-                </div>))}
+                </button>))}
             </div>))}</div>
         </div>
       )}
 
-      {tab === 'nueva' && <NuevaTarea />}
+      {tab === 'nueva' && <div id="plan-nueva"><NuevaTarea /></div>}
 
       {tab === 'bmp' && (
         <div className="card">
           <p className="muted">Cada mandante manda su BMP en su propio formato. El agente la deja en esta tabla estándar, que es la que usan el programa, el chat de terreno y el EDP.</p>
+          <Filtros etiqueta="Buscar en la BMP" q={q} setQ={setQ} visibles={bmp.length} total={p.bmp.length} />
           <table className="tbl stack bmp">
             <thead><tr><th>RAF</th><th>Componente</th><th>Un.</th><th>Etapa</th><th>Sub</th><th>Descripción</th><th>% físico</th><th>% pago</th><th>Evidencia</th></tr></thead>
-            <tbody>{p.bmp.map((f, i) => (
-              <tr key={i} className={i > 0 && p.bmp[i - 1].raf !== f.raf ? 'sep' : ''}><td><b>{f.raf}</b></td><td>{f.componente}</td><td>{f.unidad}</td><td>{f.grupo}</td><td>{f.sub}</td><td>{f.etapa}</td><td>{f.fisico}%</td><td>{f.pago}%</td><td><small>{f.evidencia}</small></td></tr>))}</tbody>
+            <tbody>{bmp.map((f, i) => (
+              <tr key={i} className={i > 0 && bmp[i - 1].raf !== f.raf ? 'sep' : ''}><td><b>{f.raf}</b></td><td>{f.componente}</td><td>{f.unidad}</td><td>{f.grupo}</td><td>{f.sub}</td><td>{f.etapa}</td><td>{f.fisico}%</td><td>{f.pago}%</td><td><small>{f.evidencia}</small></td></tr>))}</tbody>
           </table>
         </div>
       )}
@@ -1725,7 +1913,7 @@ const SUG_ROL = {
   ot: ['¿Qué tengo que validar hoy?', '¿Qué documentos retienen el EDP?', '¿Qué restricciones tiene el programa?', '¿Cómo vamos en costo?'],
 }
 function ChatObra({ rol = 'gerencia', flotante = false, onClose }) {
-  const { s, runAgent, act } = useApp()
+  const { s, runAgent, act, ir } = useApp()
   const k = s.kpis
   const [q, setQ] = useState('')
   const [files, setFiles] = useState([])
@@ -1758,15 +1946,15 @@ function ChatObra({ rol = 'gerencia', flotante = false, onClose }) {
   }
   const ultimo = s.chat_gerencia.at(-1)
   const sugerencias = !busy && ultimo?.sugerencias?.length ? ultimo.sugerencias : SUG_ROL[rol] || SUG
-  const protocolos = Number(s.warroom.tiles.find((t) => t.nombre === 'Protocolos pendientes').valor)
+  const docs = s.validacion.resumen.documentos_faltantes
   const saludo = rol === 'ot'
-    ? `Hola. Tengo la bandeja, el EDP, el programa y los documentos. Hoy hay **${s.bandeja_total} ${s.bandeja_total === 1 ? 'cosa' : 'cosas'} por revisar** y ${protocolos} ${protocolos === 1 ? 'protocolo que retiene' : 'protocolos que retienen'} cobro. ¿Partimos por ahí?`
-    : `Hola. Tengo el avance, los costos, la seguridad, el EDP y el programa. Hoy destaco dos cosas: vamos **${k.dias_desfase_hoy} días detrás**, sobre todo por mecánica, y el EDP N° 3 puede salir el mismo día de corte por **${mm(s.edp.totales.neto)}**. ¿Por dónde partimos?`
+    ? `Hola. Tengo la bandeja, el EDP, el programa y los documentos. Hoy hay **${pendientes(s.bandeja_total)} por revisar** y ${docs} ${docs === 1 ? 'documento de terreno que retiene' : 'documentos de terreno que retienen'} cobro. ¿Partimos por ahí?`
+    : `Hola. Tengo el avance, los costos, la seguridad, el EDP y el programa. Hoy destaco dos temas: vamos **${k.dias_desfase_hoy} días detrás**, sobre todo por mecánica, y el EDP N° ${s.edp.numero} ${s.validacion.resumen.emitible ? 'está listo para salir' : 'todavía no se puede emitir'}: suma **${mm(s.edp.totales.neto)}** netos. ¿Por dónde partimos?`
   return (
     <aside className={'ger-chat card' + (flotante ? ' flot' : '')} aria-label="Chat con Rito">
       <div className="card-h"><h3 className="chat-rito"><img src={RITO_LOGO} alt="" />Pregúntale a Rito</h3>{flotante && <button className="btn icon sm" aria-label="Cerrar chat" onClick={onClose}><Icon n="x" s={16} /></button>}</div>
       <div className="gchat">
-        {s.chat_gerencia.length === 0 && !live && <div className="gmsg assistant"><Md text={saludo} /></div>}
+        {s.chat_gerencia.length === 0 && !live && <div className="gmsg assistant"><Md text={saludo} />{rol === 'ot' && s.bandeja_total > 0 && <button className="btn sm" onClick={() => { onClose?.(false); ir({ rol: 'ot', tab: 'revisar', foco: '#ot-p-revisar .item:not(.quieto)' }) }}>Ver {s.bandeja_total === 1 ? 'el pendiente' : 'los pendientes'}</button>}</div>}
         {s.chat_gerencia.map((m, i) => <div key={i} className={'gmsg ' + m.role}>{m.role === 'user' ? <>
           {m.imagenes?.length > 0 && <div className="imgs">{m.imagenes.map((u, j) => <img key={j} src={u} alt="Foto enviada" onClick={() => verFoto(u)} />)}</div>}
           <Adjuntos m={m} />{m.texto && <p>{m.texto}</p>}</> : <><Md text={m.texto} /><Meta meta={m.meta} /></>}</div>)}
@@ -1800,7 +1988,7 @@ function ChatFlotante({ rol }) {
   const boton = useRef(null)
   const volver = useRef(false)
   useEffect(() => { if (!open && volver.current) { volver.current = false; boton.current?.focus() } }, [open])
-  const cerrar = () => { volver.current = true; setOpen(false) }
+  const cerrar = (conFoco = true) => { volver.current = conFoco !== false; setOpen(false) }
   return open ? <ChatObra rol={rol} flotante onClose={cerrar} />
     : <button ref={boton} className="fab-rito" aria-label="Pregúntale a Rito" title="Pregúntale a Rito" onClick={() => setOpen(true)}><img src={RITO_LOGO} alt="" /></button>
 }
@@ -1880,31 +2068,41 @@ function Plano() {
   )
 }
 
-/* ============================================================ WAR ROOM */
-const ESTADO_KPI = { bien: ['Bien', '✓'], atencion: ['Atención', '!'], critico: ['Crítico', '✕'] }
-function WarRoom() {
+/* ============================================================ INDICADORES (antes War room) */
+const ESTADO_KPI = { critico: ['Crítico', '✕', 'críticos'], atencion: ['Atención', '!', 'en atención'], bien: ['Bien', '✓', 'bien'] }
+function Indicadores() {
   const { s } = useApp()
+  const [estado, setEstado] = useState('')
+  const [ayuda, setAyuda] = useState(false)
   const w = s.warroom, sem = w.series.semanas.map((d) => fecha(d).slice(0, 5))
-  const grupos = [...new Set(w.tiles.map((t) => t.grupo))]
+  const cuantos = (e) => w.tiles.filter((t) => t.estado === e).length
+  const tiles = estado && cuantos(estado) ? w.tiles.filter((t) => t.estado === estado) : w.tiles
+  const grupos = [...new Set(tiles.map((t) => t.grupo))]
   return (
     <div className="war">
-      <div className="hello"><h2>War room</h2><p className="muted">Los indicadores que se miran en la reunión semanal, calculados desde el chat de terreno, el programa y el EDP. Costo, HH, seguridad y calidad son datos sintéticos.</p></div>
+      <div className="war-filtros" role="group" aria-label="Filtrar indicadores por estado">
+        {Object.entries(ESTADO_KPI).filter(([e]) => cuantos(e)).map(([e, [, ic, varios]]) => (
+          <button key={e} className={'war-f ' + e} aria-pressed={estado === e} onClick={() => setEstado(estado === e ? '' : e)}><i aria-hidden="true">{ic}</i><b>{cuantos(e)}</b> {cuantos(e) === 1 && e === 'critico' ? 'crítico' : varios}</button>))}
+        <button className="link" aria-pressed={ayuda} onClick={() => setAyuda(!ayuda)}>{ayuda ? 'Ocultar cómo se calculan' : 'Cómo se calculan'}</button>
+        <BotonesInforme inf={INFORMES.find((x) => x.id === 'indicadores')} />
+      </div>
       {grupos.map((g) => (
         <section key={g} className="war-g">
           <h3>{g}</h3>
-          <div className="tiles">{w.tiles.filter((t) => t.grupo === g).map((t) => (
-            <div key={t.nombre} className={'tile ' + t.estado} title={t.ayuda}>
+          <div className="tiles">{tiles.filter((t) => t.grupo === g).map((t) => (
+            <div key={t.nombre} className={'tile ' + t.estado}>
               <small>{t.nombre}</small><b>{t.valor}</b><span>{t.detalle}</span>
               <em><i aria-hidden="true">{ESTADO_KPI[t.estado][1]}</i>{ESTADO_KPI[t.estado][0]}</em>
+              {ayuda && <span className="tile-ayuda">{t.ayuda}</span>}
             </div>))}</div>
         </section>))}
-      <WhatIf />
+      <h3 className="war-t">Semana a semana</h3>
       <div className="war-charts">
-        <div className="card"><h3>Curva S</h3><CurvaS data={s.curva_s} /></div>
         <div className="card"><h3>SPI y CPI por semana</h3><Lineas x={sem} series={[{ n: 'SPI', v: w.series.spi_cpi.spi, c: 'var(--s1)' }, { n: 'CPI', v: w.series.spi_cpi.cpi, c: 'var(--s2)' }]} min={0.6} max={1.1} ref1={1} fmt={(v) => v.toFixed(2).replace('.', ',')} /></div>
-        <div className="card"><h3>Dotación real y planificada</h3><Lineas x={sem} series={[{ n: 'Plan', v: w.series.dotacion.plan, c: 'var(--s2)' }, { n: 'Real', v: w.series.dotacion.real, c: 'var(--s1)' }]} min={40} max={140} fmt={(v) => Math.round(v)} /></div>
+        <div className="card"><h3>Dotación real y planificada</h3><Lineas x={sem} series={[{ n: 'Plan', v: w.series.dotacion.plan, c: 'var(--s2)' }, { n: 'Real', v: w.series.dotacion.real, c: 'var(--s1)' }]} min={40} max={Math.max(140, ...w.series.dotacion.plan, ...w.series.dotacion.real)} fmt={(v) => Math.round(v)} /></div>
         <div className="card"><h3>PPC semanal</h3><Barras x={sem} v={w.series.ppc} meta={0.8} /></div>
       </div>
+      <p className="muted small">Se calculan desde el chat de terreno, el programa y el estado de pago. Costo, HH, seguridad y calidad son datos sintéticos.</p>
     </div>
   )
 }

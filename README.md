@@ -44,7 +44,9 @@ En obra, el EDP se arma a mano a fin de mes. Oficina técnica persigue planillas
 - **Planificación y control.**
   - Programa de Primavera P6 (.xer) bajado a steps con la BMP, programa trisemanal con PPC.
   - Modelo BIM por AWP con las fotos de terreno de cada IWP.
-  - War room con indicadores y resumen diario para cada nivel.
+  - Gerencia con indicadores, supuestos, informes en PDF y resumen diario para cada nivel.
+- **Cada pendiente lleva a su lugar.** El contador, las tarjetas, los avisos, el semáforo y el trisemanal abren la tarea, la partida o el documento que hay que resolver.
+- **Campana y buscador en todas las vistas de oficina.** La campana junta lo que falta resolver y las novedades de terreno; el buscador encuentra tareas, partidas, cuadrillas y documentos. Los pendientes, el trisemanal, el programa, la BMP y las partidas tienen su propio filtro. El mandante solo ve y encuentra lo suyo.
 - **En vivo.** Lo que el capataz reporta desde el teléfono aparece al tiro en la web. Oficina técnica recibe un aviso con sonido cuando tiene algo por revisar.
 
 Principios del diseño:
@@ -69,7 +71,7 @@ Principios del diseño:
 
 ## Probar la demo
 
-1. Abre https://rito.syntaxis.cl. La barra lateral tiene los roles (Capataz, Oficina técnica, Planificación, Mandante, Gerencia, War room) y el escenario de la demo.
+1. Abre https://rito.syntaxis.cl. La barra lateral tiene los roles (Capataz, Oficina técnica, Planificación, Mandante, Gerencia) y el escenario de la demo.
 2. En el teléfono, instala la [APK](https://github.com/syntaxiscorp/syntaxis-lab/releases/download/apk/rito.apk) y elige un capataz:
    - Ana Muñoz: Demo 1, falta avance físico.
    - Pedro Soto: Demo 2, faltan documentos.
@@ -82,12 +84,11 @@ Principios del diseño:
 | Rol | Qué hace |
 |---|---|
 | Capataz | Chat con Rito en la app del capataz (APK Android o la vista web `?capataz`), por cuadrilla y turno, con "Tareas de hoy", respuestas rápidas, fotos, adjuntos y notas de voz. Foto + frase: Rito marca la tarea y sube el avance (sin mostrar montos). Si dice que no pudo avanzar (lluvia, materiales, planos), registra la causa y **propone de inmediato 2 o 3 tareas alternativas** (bajo techo si es clima, o documentos pendientes que liberan cobros). Entrega de turno automática. |
-| Oficina técnica | Modelo BIM de ejemplo (three.js) enlazado al árbol AWP: al pasar por un CWA, CWP o IWP se aísla en 3D, coloreado por avance. Bandeja con lo único que necesita una persona: validar o rechazar avances, causas de no avance, alertas del agente financiero. EDP calculado (p × q con BMP, retención, anticipo, reajuste UF, retenciones por documentos), "Revisar con IA" y **carpeta del EDP en .zip** (PDF del EDP con su índice, documentos que exige la BMP, documentos de cumplimiento y fotos de terreno), que se habilita solo cuando la validación no tiene bloqueos. |
-| Mandante | El EDP como documento, partida por partida: aprobar, observar, pedir respaldo o rechazar. Descarga de la carpeta del EDP (.zip) o solo del PDF. |
+| Oficina técnica | Semáforo de estado de pago, avance y seguridad al entrar; cada luz lleva a lo que hay que resolver. Cualquier pendiente se le puede pedir a una cuadrilla, sin montos. Modelo BIM de ejemplo (three.js) enlazado al árbol AWP: al pasar por un CWA, CWP o IWP se aísla en 3D, coloreado por avance. Bandeja con lo único que necesita una persona: validar o rechazar avances, causas de no avance, alertas del agente financiero. EDP calculado (p × q con BMP, retención, anticipo, reajuste UF, retenciones por documentos), "Revisar con IA" y **carpeta del EDP en .zip** (PDF del EDP con su índice, documentos que exige la BMP, documentos de cumplimiento y fotos de terreno), que se habilita solo cuando la validación no tiene bloqueos. |
+| Mandante | El EDP como documento, partida por partida: aprobar, observar, pedir respaldo o rechazar. Abre el PDF del EDP (borrador mientras no se pueda emitir), los documentos del contrato y los respaldos de cada tarea. Descarga la carpeta del EDP (.zip) cuando no hay bloqueos. |
 | Planificación | Programa Primavera P6 (PBC) a nivel 4, una actividad por IWP, bajado a steps con las sub-etapas de la BMP (SUM/PRE/CON/ENT, % físico y % pago). Importa un `.xer` (trae uno de ejemplo), muestra nuevas actividades y cambios de fecha y los aplica; exporta el `.xer` con los cambios. Programa trisemanal con restricciones y PPC, revisado por IA. Tareas nuevas desde el sistema o desde el chat del capataz, con aprobación de oficina técnica; quedan fuera del PBC hasta que el mandante las autorice. BMP estándar y contrato ficticio. |
 | Ficha del proyecto (clic en el nombre arriba) | Datos del contrato, dirección y ubicación, plano esquemático de la faena, dotación por cuadrilla y turno e indirectos, organigrama de terreno. |
-| War room | Indicadores de plazo (avance, SPI, término proyectado, PPC), costo (CPI, EAC, factor de rendimiento), recursos, seguridad (IF, IG, días sin accidentes), calidad, ingeniería y comercial, con estado y tendencias semanales. |
-| Gerencia | KPIs, curva S, impacto en pesos del atraso, resumen de las 7:30 y chat con Rito en **streaming** con preguntas de seguimiento sugeridas. |
+| Gerencia | Cuatro pestañas. Resumen: KPI, curva S, impacto en pesos del atraso, resumen de las 7:30 y chat con Rito en **streaming**. Indicadores (antes War room): plazo, costo, recursos, seguridad, calidad, ingeniería y comercial, con filtro por estado y tendencia semanal. ¿Qué pasaría si…?: supuestos y su efecto. Informes: ejecutivo, indicadores, avance y estado de pago, para ver o descargar en PDF. |
 
 Mientras la IA trabaja, un panel muestra cada paso ("Identifiqué al capataz", "Cargué 10 tareas", "Rito está escribiendo… 300 caracteres") y el texto aparece de a poco.
 
