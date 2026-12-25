@@ -5,8 +5,9 @@ import Bim from './Bim.jsx'
 import { AgenteBim } from './BimFotos.jsx'
 import OrgBalkan from './OrgBalkan.jsx'
 import BitacoraTerreno from './BitacoraTerreno.jsx'
-import Respaldos from './Respaldos.jsx'
+import Respaldos, { DocumentosContrato } from './Respaldos.jsx'
 import Proyeccion from './Proyeccion.jsx'
+import Gantt, { VISTA_GANTT } from './Gantt.jsx'
 import { useFocoDentro } from './foco.js'
 import { AvisoSeguridad, CasoEnChat, Llamar, SeguridadOficina } from './Seguridad.jsx'
 import { abierto } from './standalone/seguridad.js'
@@ -1371,10 +1372,11 @@ function Mandante() {
                   if (c !== null) run(() => post(`/api/edp/linea/${l.codigo}`, { accion: id, comentario: c }))
                 }}>{lab}</button>))}</div>
             </div>
-            <Respaldos linea={l} />
+            <Respaldos linea={l} s={s} />
           </div>
         ))}
       </div>
+      <DocumentosContrato s={s} />
     </div>
   )
 }
@@ -1495,8 +1497,18 @@ const EST_IMP = { igual: ['Sin cambios', ''], cambio: ['Cambió fecha', 'warn'],
 function Planificacion() {
   const { s, run, runAgent } = useApp()
   const p = s.plan
-  const [tab, setTab] = useState('cadena')
+  const [tab, setTab] = useState('gantt')
+  const [vistaGantt, setVistaGantt] = useState(VISTA_GANTT)
+  // Al venir desde la carta Gantt, la actividad queda a la vista y con el foco. Una sola vez, no en cada recarga
+  const desdeGantt = useRef(false)
+  const botonAbierta = useRef(null)
   const [abierta, setAbierta] = useState(null)
+  useEffect(() => {
+    if (!desdeGantt.current || tab !== 'cadena' || !botonAbierta.current) return
+    desdeGantt.current = false
+    botonAbierta.current.scrollIntoView({ block: 'center' })
+    botonAbierta.current.focus({ preventScroll: true })
+  }, [tab, abierta])
   const [rafs, setRafs] = useState({})
   const [revTxt, setRevTxt] = useState('')
   const fileRef = useRef(null)
@@ -1522,7 +1534,7 @@ function Planificacion() {
   const onFile = async (e) => { const f = e.target.files[0]; if (!f) return; importar(await f.text(), f.name); e.target.value = '' }
   const imp = p.importacion
   const nPend = p.propuestas.filter((x) => x.estado === 'pendiente').length
-  const TABS = [['cadena', 'Programa → steps → EDP'], ['tri', 'Trisemanal'], ['nueva', `Tareas nuevas${nPend ? ` (${nPend})` : ''}`], ['bmp', 'BMP estándar'], ['contrato', 'Contrato']]
+  const TABS = [['gantt', 'Carta Gantt'], ['cadena', 'Programa → steps → EDP'], ['tri', 'Trisemanal'], ['nueva', `Tareas nuevas${nPend ? ` (${nPend})` : ''}`], ['bmp', 'BMP estándar'], ['contrato', 'Contrato']]
   return (
     <div className="plan">
       <div className="hello">
@@ -1569,6 +1581,8 @@ function Planificacion() {
 
       <nav className="subtabs">{TABS.map(([id, l]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{l}</button>)}</nav>
 
+      {tab === 'gantt' && <Gantt s={s} recientes={recientes} vista={vistaGantt} setVista={setVistaGantt} onVer={(iwp) => { desdeGantt.current = true; setAbierta(iwp); setTab('cadena') }} />}
+
       {tab === 'cadena' && (
         <div className="card">
           <p className="muted">Toca una actividad para ver cómo se baja a steps, cuánto pesa cada uno en avance físico y en pago, y qué evidencia pide el mandante. El porcentaje incluye lo que reportó el capataz; en ámbar, lo que aún espera validación del supervisor.</p>
@@ -1582,7 +1596,7 @@ function Planificacion() {
                   const open = abierta === a.iwp
                   return (
                     <div key={a.iwp} className={'act' + (open ? ' open' : '') + (recientes.includes(a.iwp) ? ' vivo' : '')}>
-                      <button className="act-h" onClick={() => setAbierta(open ? null : a.iwp)}>
+                      <button className="act-h" ref={open ? botonAbierta : undefined} onClick={() => setAbierta(open ? null : a.iwp)}>
                         <span className="code">{a.codigo}</span>
                         <span className="act-n"><b>{a.nombre}</b><small>{a.iwp} · {a.raf} · {num(a.cantidad)} {s.partidas.find((x) => x.codigo === a.raf)?.unidad} · {fecha(a.inicio)} a {fecha(a.fin)}</small></span>
                         {a.fuera_pbc && <span className="tag warn">Fuera del PBC</span>}
@@ -2033,12 +2047,22 @@ function Lightbox() {
     return () => { window.removeEventListener('verfoto', on); window.removeEventListener('keydown', esc) }
   }, [])
   // Un PDF guardado como texto se abre como archivo: así lo muestra el visor del navegador
-  const pdf = useMemo(() => {
-    if (!f?.url?.startsWith('data:application/pdf')) return ''
-    const b = atob(f.url.split(',')[1])
-    return URL.createObjectURL(new Blob([Uint8Array.from(b, (c) => c.charCodeAt(0))], { type: 'application/pdf' }))
-  }, [f?.url])
-  useEffect(() => () => { if (pdf) URL.revokeObjectURL(pdf) }, [pdf])
+  const [pdf, setPdf] = useState('')
+  const [fallo, setFallo] = useState(false)
+  const esPdf = Boolean(f?.crear || f?.url?.startsWith('data:application/pdf'))
+  useEffect(() => {
+    setPdf(''); setFallo(false)
+    if (!esPdf) return
+    let url = '', vivo = true
+    const armar = async () => {
+      if (f.crear) return f.crear()
+      return new Blob([Uint8Array.from(atob(f.url.split(',')[1]), (c) => c.charCodeAt(0))], { type: 'application/pdf' })
+    }
+    armar().then((b) => { if (vivo) setPdf(url = URL.createObjectURL(b)) }, () => vivo && setFallo(true))
+    return () => { vivo = false; if (url) URL.revokeObjectURL(url) }
+  }, [f?.url, f?.clave]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Chrome en Android no muestra PDF dentro de la página, y iPhone muestra solo la primera hoja
+  const seVeAqui = navigator.pdfViewerEnabled !== false && !matchMedia('(pointer: coarse)').matches
   const cerrar = useRef(null)
   const abierta = Boolean(f)
   useEffect(() => {
@@ -2050,16 +2074,19 @@ function Lightbox() {
   if (!f) return null
   const varias = f.lista?.length > 1
   return (
-    <div ref={caja} className="lightbox" onClick={() => setF(null)} role="dialog" aria-modal="true" aria-label={pdf ? 'Documento' : 'Foto'}>
-      <figure className={pdf ? 'con-pdf' : ''} onClick={(e) => e.stopPropagation()}>
-        {pdf ? <iframe src={pdf} title={f.texto || 'Documento'} /> : <img src={f.url} alt={f.texto || 'Foto de terreno'} />}
+    <div ref={caja} className="lightbox" onClick={() => setF(null)} role="dialog" aria-modal="true" aria-label={esPdf ? 'Documento' : 'Foto'}>
+      <figure className={esPdf ? 'con-pdf' : ''} onClick={(e) => e.stopPropagation()}>
+        {esPdf && <button ref={cerrar} className="btn" onClick={() => setF(null)}>Cerrar</button>}
+        {esPdf ? (pdf && seVeAqui ? <iframe src={`${pdf}#navpanes=0`} title={f.texto || 'Documento'} />
+          : <p className="pdf-aviso" role="status">{fallo ? 'No se pudo abrir este documento. Pídelo a oficina técnica.' : pdf ? 'Toca «Ver documento» para leerlo completo.' : 'Abriendo el documento…'}</p>) : <img src={f.url} alt={f.texto || 'Foto de terreno'} />}
         {f.texto && <figcaption>{f.texto}</figcaption>}
         <div className="row-btns">
           {varias && <button className="btn" aria-disabled={f.i === 0} onClick={() => mover(-1)}>Anterior</button>}
-          {varias && <span role="status">{f.i + 1} de {f.lista.length} de esta partida</span>}
+          {varias && <span role="status">{f.i + 1} de {f.lista.length} {f.grupo || 'de esta partida'}</span>}
           {varias && <button className="btn" aria-disabled={f.i === f.lista.length - 1} onClick={() => mover(1)}>Siguiente</button>}
+          {pdf && <a className={seVeAqui ? 'btn' : 'btn primary'} href={pdf} target="_blank" rel="noreferrer">{seVeAqui ? 'Abrir en otra pestaña' : 'Ver documento'}</a>}
           {pdf && <a className="btn" href={pdf} download={f.nombre}>Descargar</a>}
-          <button ref={cerrar} className="btn" onClick={() => setF(null)}>Cerrar</button>
+          {!esPdf && <button ref={cerrar} className="btn" onClick={() => setF(null)}>Cerrar</button>}
         </div>
       </figure>
     </div>

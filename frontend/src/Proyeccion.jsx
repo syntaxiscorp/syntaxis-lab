@@ -76,11 +76,14 @@ function Partidas({ obra, pb, pp, hayPlan }) {
   )
 }
 
+// La obra como la necesita la simulación. La usan Proyección y la carta Gantt
+export const obraDe = (s) => prepararObra({
+  steps: s.steps.map((x) => ({ ...x, ...s.valores[x.id] })), cuadrillas: s.cuadrillas, partidas: s.partidas, proyecto: s.proyecto,
+  corte_anterior: s.corte_anterior, corte: s.edp.corte, detenidas: [...detenidas(s.seguridad)],
+})
+
 export default function Proyeccion({ s, run }) {
-  const obra = useMemo(() => prepararObra({
-    steps: s.steps.map((x) => ({ ...x, ...s.valores[x.id] })), cuadrillas: s.cuadrillas, partidas: s.partidas, proyecto: s.proyecto,
-    corte_anterior: s.corte_anterior, corte: s.edp.corte, detenidas: [...detenidas(s.seguridad)],
-  }), [s])
+  const obra = useMemo(() => obraDe(s), [s])
   const [plan, setPlan] = useState(() => s.plan_obra?.plan || PLAN_BASE)
   const titulo = useRef(null)
   const [buscando, setBuscando] = useState(false)

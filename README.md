@@ -219,6 +219,8 @@ En el simulador usa lentes simulados; las variables `LENTES_VIDEO` y `LENTES_FOT
 
 - **Avisar un peligro** (Capataz): registra un riesgo, un casi accidente o una persona lesionada, y puede detener la tarea. Oficina técnica lo ve en «Seguridad».
 - **Proyección** (Oficina técnica): cuándo termina la obra al ritmo de hoy y qué pasa con más gente, más horas o partiendo por lo que se cobra antes. Lo calcula el código.
+- **Carta Gantt** (Planificación): el programa completo con el avance de terreno, el atraso proyectado y las actividades que atrasan la obra si se atrasan. Todavía no se edita desde ahí.
+- **PDF para el mandante**: abre los protocolos de cada tarea y los documentos del contrato antes de decidir. Los que trae la demo son de ejemplo y lo dicen.
 - **Comparar con el BIM** (Avance y BIM): un agente cuenta en las fotos qué elementos del modelo están montados. Necesita la IA activa; sin ella propone según lo reportado y pide confirmar.
 
 Las decisiones están en `docs/adr/0011-seguridad-proyeccion-y-bim.md`.

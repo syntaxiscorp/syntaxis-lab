@@ -929,6 +929,9 @@ input, select { border-color: var(--color-field); border-radius: var(--radius-sm
 .resp-docs:empty { display: none }
 .lightbox .con-pdf { width: min(960px, 92vw) }
 .lightbox iframe { width: 100%; height: 72vh; border: 0; background: var(--card) }
+.lightbox :focus-visible { outline-color: var(--accent) }
+.lines + .resp { margin-top: calc(var(--spacing) * 3) }
+.lightbox .pdf-aviso { width: 100%; margin: 0; padding: calc(var(--spacing) * 8) calc(var(--spacing) * 4); box-sizing: border-box; background: var(--card); text-align: center }
 .lightbox .row-btns { align-items: center }
 .lightbox .row-btns span { color: var(--card) }
 
@@ -1065,3 +1068,73 @@ input, select { border-color: var(--color-field); border-radius: var(--radius-sm
 .resp summary { cursor: pointer; padding: calc(var(--spacing) * 2) 0; color: var(--primary); font-weight: 600 }
 .resp details ul { list-style: disc; padding-left: calc(var(--spacing) * 5) }
 .opts.seg-elige .grave b { color: var(--card) }
+
+/* Carta Gantt */
+.gantt { display: grid; gap: calc(var(--spacing) * 3); min-width: 0 }
+.gantt > * { min-width: 0; margin: 0 }
+.g-filtros, .g-checks { display: flex; flex-wrap: wrap; align-items: end; gap: calc(var(--spacing) * 2) calc(var(--spacing) * 3) }
+.g-filtros label { display: grid; gap: var(--spacing); font-weight: 600; min-width: 150px }
+.g-filtros :is(select, .btn) { min-height: 44px }
+.g-checks label { display: flex; align-items: center; gap: calc(var(--spacing) * 2); min-height: 44px; cursor: pointer }
+.g-checks input { width: 20px; height: 20px; margin: 0; accent-color: var(--primary) }
+.g-escala { display: flex }
+.g-escala [aria-pressed='true'] { background: var(--primary); border-color: var(--primary); color: var(--card) }
+.g-ley { display: flex; flex-wrap: wrap; gap: var(--spacing) calc(var(--spacing) * 4); font-size: var(--text-sm) }
+.g-ley i { display: inline-block; vertical-align: middle; width: 18px; height: 10px; margin-right: var(--spacing); box-sizing: border-box }
+.g-ley .avance { background: var(--primary) }
+.g-ley .hecho { background: var(--color-success) }
+.g-ley .rep { background: var(--color-accent) }
+.g-ley .resta { background: var(--color-primary-soft); border: 1px solid var(--color-line-strong) }
+.g-ley .extra, .g-extra { background: repeating-linear-gradient(135deg, var(--red) 0 2px, var(--red-soft) 2px 6px) }
+.g-ley .critica { border: 2px solid var(--ink) }
+.g-ley .hoy { width: 2px; height: 14px; background: var(--ink) }
+.g-ley .fin { width: 0; height: 14px; border-left: 2px dashed var(--red) }
+.g-caja { scroll-padding-top: 52px; overflow: auto; max-height: 72vh; border: 1px solid var(--line); border-radius: var(--radius-sm); isolation: isolate }
+.g-caja table { border-collapse: separate; border-spacing: 0 }
+.g-caja :is(th, td) { padding: 0; text-align: left; font-weight: 400; border-bottom: 1px solid var(--color-line-soft); vertical-align: middle }
+.g-caja th:first-child { position: sticky; left: 0; z-index: 2; width: 320px; min-width: 320px; box-sizing: border-box; padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3); background: var(--card); border-right: 1px solid var(--line) }
+.g-caja thead th { position: sticky; top: 0; z-index: 3; background: var(--card); border-bottom-color: var(--line) }
+.g-caja thead th:first-child { z-index: 4; font-weight: 600 }
+.g-caja small { display: block; color: var(--soft); font-size: var(--text-sm) }
+.g-caja .g-act { display: block; width: calc(100% + var(--spacing) * 6); margin: calc(var(--spacing) * -2) calc(var(--spacing) * -3); padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer }
+.g-act:hover { background: var(--mist) }
+.g-act:focus-visible { outline-offset: -2px }
+.g-act .g-nombre b:first-child::before { content: '▸\00a0'; color: var(--primary) }
+.g-act[aria-expanded='true'] .g-nombre b:first-child::before { content: '▾\00a0' }
+.g-nombre { display: flex; justify-content: space-between; gap: calc(var(--spacing) * 2) }
+.g-nombre > :first-child { min-width: 0; overflow-wrap: break-word; hyphens: auto }
+.g-nombre > :last-child { flex: none; white-space: nowrap }
+.g-tarde { color: var(--red) }
+.g-grupo :is(th, td), .g-caja .g-grupo th:first-child { background: var(--bg) }
+.g-step th:first-child { padding-left: calc(var(--spacing) * 8) }
+.g-caja .vivo :is(th, td) { background: var(--color-accent-soft) }
+.g-caja td { position: relative; height: 48px }
+.g-pista { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, var(--color-line-soft) 0 1px, transparent 1px var(--semana)) }
+.g-pista::before, .g-pista::after { content: ''; position: absolute; top: 0; bottom: -1px; z-index: 1; pointer-events: none }
+.g-pista::before { left: var(--hoy); border-left: 2px solid var(--ink) }
+.g-pista::after { left: var(--fin); border-left: 2px dashed var(--red) }
+.g-tiempo { position: relative; height: 48px }
+.g-tiempo b { position: absolute; top: 0; height: 24px; box-sizing: border-box; border-left: 1px solid var(--line); font-size: var(--text-sm); line-height: 24px }
+.g-tiempo b span { position: sticky; left: 328px; padding: 0 var(--spacing) }
+.g-tiempo small { position: absolute; bottom: 0; height: 24px; line-height: 24px; text-align: center; box-sizing: border-box }
+.g-barra { position: absolute; top: calc(50% - 10px); height: 20px; overflow: hidden; box-sizing: border-box; border: 1px solid var(--color-line-strong); border-radius: var(--radius-sm); background: var(--color-primary-soft) }
+.g-barra.critica { border: 2px solid var(--ink) }
+.g-barra i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--primary) }
+.g-barra i.rep { background: var(--color-accent) }
+.g-barra.hecho i:not(.rep) { background: var(--color-success) }
+.g-barra.fina { top: calc(50% - 5px); height: 10px }
+.g-extra { position: absolute; top: calc(50% - 6px); height: 12px }
+.g-extra.fina { top: calc(50% - 3px); height: 6px }
+.g-mas { position: absolute; top: calc(50% - 10px); line-height: 20px; padding: 0 var(--spacing); font-size: var(--text-sm); white-space: nowrap; background: var(--card); z-index: 1 }
+.g-resumen { position: absolute; top: calc(50% - 3px); height: 6px; background: var(--color-ink-2) }
+@media (max-width: 760px) {
+  .g-filtros label { flex: 1 1 130px; min-width: 0 }
+  .g-caja th:first-child { width: 168px; min-width: 168px; max-width: 168px; padding-inline: calc(var(--spacing) * 2) }
+  .g-caja .g-act { width: calc(100% + var(--spacing) * 4); margin-inline: calc(var(--spacing) * -2); padding-inline: calc(var(--spacing) * 2) }
+  .lightbox { padding: calc(var(--spacing) * 3) }
+  .lightbox .con-pdf { width: calc(100vw - var(--spacing) * 6); max-width: none }
+  .g-step th:first-child { padding-left: calc(var(--spacing) * 4) }
+  .g-nombre { display: block }
+  .g-nombre > :last-child { display: block }
+  .g-tiempo b span { left: 172px }
+}

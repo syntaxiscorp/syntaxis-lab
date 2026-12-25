@@ -43,6 +43,7 @@ export function contenidoCarpeta(s) {
           tarea: r.nombre,
           documento: d,
           cuadrilla: st?.cuadrilla || '',
+          real: r.docs.length === 1 && (r.archivos || []).find((a) => a.tipo === 'pdf' && a.url?.startsWith('data:'))?.url,
           archivo: `documentos/${l.codigo}/${r.step}-${slug(d)}.pdf`,
         })
       }
@@ -204,6 +205,13 @@ export function borrador(s, stepId) {
   return { ...d, head: c.head, body: c.body.map((fila) => fila.map((v, i) => (blancas[i] ? '' : v))), nota: c.nota || '' }
 }
 
+// El mismo PDF de ejemplo que va en la carpeta, para abrirlo en pantalla. `cual`: { step, documento } o { id }
+export function ejemploPdf(s, cual) {
+  const d = contenidoCarpeta(s).docs.find((x) => (cual.id ? x.id === cual.id : x.step === cual.step && x.documento === cual.documento))
+  if (!d) throw new Error('Ese documento no está en el estado de pago')
+  return new Blob([documentoPdf(s, d)], { type: 'application/pdf' })
+}
+
 export async function borradorPdf(s, stepId) {
   return new Blob([documentoPdf(s, borrador(s, stepId), true)], { type: 'application/pdf' })
 }
@@ -211,6 +219,7 @@ export async function borradorPdf(s, stepId) {
 function documentoPdf(s, d, esBorrador = false) {
   const P = s.proyecto
   const doc = new jsPDF({ unit: 'pt', format: 'letter' })
+  doc.setProperties({ title: d.documento })
   const W = doc.internal.pageSize.getWidth()
   doc.setFillColor(14, 26, 43)
   doc.rect(0, 0, W, 64, 'F')
@@ -333,7 +342,8 @@ export async function edpZip(s) {
       indice.push([d.archivo, d.documento, 'Falta'])
       continue
     }
-    files[`${base}/${d.archivo}`] = [documentoPdf(s, d), { level: 0 }]
+    // Si alguien cargó el documento de verdad, va ese y no el de ejemplo
+    files[`${base}/${d.archivo}`] = [d.real ? (await bytes(d.real)).data : documentoPdf(s, d), { level: 0 }]
     indice.push([d.archivo, d.tipo === 'partida' ? `${d.documento} · ${d.tarea}` : d.documento, 'Incluido'])
   }
   for (const f of fotos) {

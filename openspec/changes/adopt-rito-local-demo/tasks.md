@@ -51,3 +51,8 @@
 - [x] 7.3 Seguridad en terreno (RF-SEG-01 a RF-SEG-07): verificar con `npm test` en `frontend/` (`seguridad.test.js`, `cola.test.js`)
 - [x] 7.4 Proyección y plan de recuperación (RF-PRO-01 a RF-PRO-05): verificar con `npm test` en `frontend/` (`proyeccion.test.js`)
 - [x] 7.5 Agente que compara fotos con el BIM (RF-BIM-01 a RF-BIM-04): verificar con `npm test` en `frontend/` (`bim-fotos.test.js`) y en Avance y BIM con IA activa
+
+## 8. Carta Gantt y documentos del mandante
+
+- [x] 8.1 Carta Gantt en Planificación (RF-PRG-01, RF-PRG-06, RF-PRG-07, RF-PRG-10): paquetes, actividades y steps con su avance, filtros combinables, escala mes, semana y día, atraso proyectado y actividades que atrasan la obra. Es de solo lectura; verificar con `npm test` en `frontend/` (`gantt.test.js`)
+- [x] 8.2 El mandante abre los PDF (RF-EDP-04, RF-EDP-06): los de cada tarea y los que exige el contrato; lo que carga una persona nunca se reemplaza por un ejemplo; verificar con `npm test` en `frontend/` (`respaldos.test.js`)
