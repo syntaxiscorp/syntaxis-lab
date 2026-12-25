@@ -619,10 +619,22 @@ async function revisarDocumento(esperado, { imagenes = [], documentos = [], text
 const PDF_MAX = 1_900_000
 const guardarPdf = (adj) => adj.documentos.map((d) => { const url = `data:application/pdf;base64,${d.data}`; return { nombre: d.nombre, tipo: 'pdf', url: url.length <= PDF_MAX ? url : '' } })
 // Documentos de cada tarea que se pueden abrir: los que mandó el capataz y los que cargó oficina técnica
+// `ejemplos`: los que la demo trae ya cargados desde el inicio. Solo esos se pueden mostrar con un PDF de ejemplo:
+// lo que registra una persona se muestra con su propio archivo o no se muestra
+let deInicio = { semilla: null, docs: {} }
+const docsDeInicio = (id) => {
+  if (deInicio.semilla !== SEMILLA) deInicio = { semilla: SEMILLA, docs: Object.fromEntries(JSON.parse(SEMILLA.steps).map((s) => [s.id, s.docs])) }
+  return deInicio.docs[id] || []
+}
+const conArchivosDeContrato = () => S.cumplimiento.map((c) => {
+  const archivos = S.documentos.filter((d) => d.cumplimiento_id === c.id && d.aceptado).flatMap((d) => d.archivos || [])
+  return { ...c, archivos, ejemplo: c.estado === 'ok' && D.CUMPLIMIENTO.some((x) => x.id === c.id && x.estado === 'ok') }
+})
 function conArchivos(edp) {
   for (const l of edp.lineas) for (const r of l.respaldos) {
     r.archivos = [...S.evidencias.filter((e) => e.step_id === r.step && e.estado === 'validada').flatMap((e) => e.archivos || []),
       ...S.documentos.filter((d) => d.step_id === r.step && d.aceptado).flatMap((d) => d.archivos || [])]
+    r.ejemplos = r.docs.filter((d) => docsDeInicio(r.step).includes(d))
   }
   return edp
 }
@@ -786,7 +798,7 @@ const routes = {
     const edp = conArchivos(calcularEdp(S.steps, S.revision, S.evidencias, S.cumplimiento)), mpg = porGestionar(edp)
     return {
       validacion: validarEdp(edp), pedidos: S.pedidos, documentos: S.documentos, escenario: ESCENARIO, escenarios: Object.fromEntries(Object.entries(ESCENARIOS).map(([k, e]) => [k, { ...e, capataz_nombre: capatazDe(e.capataz) }])),
-      proyecto: D.PROYECTO, partidas: D.PARTIDAS, cuadrillas: D.CUADRILLAS, lecciones: lecciones(), edp_anteriores: D.EDP_ANTERIORES, cumplimiento: S.cumplimiento,
+      proyecto: D.PROYECTO, partidas: D.PARTIDAS, cuadrillas: D.CUADRILLAS, lecciones: lecciones(), edp_anteriores: D.EDP_ANTERIORES, cumplimiento: conArchivosDeContrato(),
       rollup: rollup(steps), curva_s: curvaS(S.steps), kpis: kpis(S.steps), steps, tareas_hoy,
       chats: S.chats, clima: CLIMA, fotos_iwp: fotosPorIwp(), mandante_por_gestionar: mpg, vivo: VIVO && { conectado: VIVO.estado.conectado, via: VIVO.estado.via }, pendientes: pend, cnc: S.cnc, turnos: D.TURNOS, restricciones_turno: D.RESTRICCIONES_TURNO,
       produccion_turnos: produccion(), entregas: S.entregas, evidencias: S.evidencias.slice(-30),
@@ -1302,7 +1314,7 @@ ${describirAdjuntos(adj) || 'Sin adjuntos.'}`, { schema: SCHEMA_EV, images: adj.
     if (ok && st) { aplicar(st, st.avance, true); if (!S.pedidos.some((p) => p.step_id === st.id)) S.pedidos.push({ id: nid(), step_id: st.id, documento: st.evidencia_exigida, cuadrilla: st.cuadrilla, estado: 'recibido', hora: now(), recibido: now() }) }
     if (ok && cd) cd.estado = 'ok'
     S.documentos.unshift({ id: nid(), para: esperado, archivo: fd.getAll('archivo').map((f) => f.name).join(', '), aceptado: ok, observacion: out.observacion, hora: now(), meta,
-      miniatura: adj.imagenes[0]?.url || '', step_id: st?.id || '',
+      miniatura: adj.imagenes[0]?.url || '', step_id: st?.id || '', cumplimiento_id: cumpId || '',
       archivos: [...adj.imagenes.map((i) => ({ nombre: i.nombre, tipo: 'foto', url: i.url })), ...guardarPdf(adj)] })
     log('Oficina técnica', `${ok ? 'Aceptó' : 'Observó'} ${esperado}`, meta)
     return { ok, observacion: out.observacion }

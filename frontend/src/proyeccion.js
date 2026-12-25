@@ -26,7 +26,7 @@ export const SUPUESTOS = {
 }
 const HORIZONTE = 420
 // Lo que no se puede partir antes, aunque el programa lo permita
-const PREDECESORAS = { 'IWP-225': ['IWP-223'] }
+export const PREDECESORAS = { 'IWP-225': ['IWP-223'] }
 
 // steps: con su valor en pesos y si se pueden hacer con lluvia. detenidas: ids parados por seguridad
 export function prepararObra({ steps, cuadrillas, partidas, proyecto, corte_anterior, corte, detenidas = [] }) {
@@ -292,4 +292,16 @@ export function adelantos(obra, base, r) {
     .map((t) => ({ id: t.id, nombre: t.nombre, cuadrilla: t.cuadrilla, valor: Math.round(vale(m, t) - vale(b, t)) }))
     .filter((t) => Math.abs(t.valor) >= 1e5)
     .sort((x, y) => y.valor - x.valor)
+}
+
+// La misma tarea con un cuarto más de lo que le falta por hacer
+const masTrabajo = (t) => { const f = t.avance + (1 - t.avance) * 1.25; return { ...t, hh: t.hh * f, avance: t.avance / f } }
+
+// Actividades que atrasan la obra si se atrasan: se prueba cada una con más trabajo pendiente y se mira si el
+// término se corre. Toma en cuenta que la cuadrilla es la misma, cosa que una ruta crítica solo por vínculos no ve.
+export function criticas(obra) {
+  const base = simular(obra).dias
+  const van = [...new Set(obra.tareas.filter((t) => t.avance < 1).map((t) => t.iwp))]
+  const peor = (iwp) => ({ ...obra, tareas: obra.tareas.map((t) => (t.iwp === iwp && t.avance < 1 ? masTrabajo(t) : t)) })
+  return new Set(van.filter((iwp) => simular(peor(iwp)).dias > base))
 }
