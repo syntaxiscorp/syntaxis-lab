@@ -12,6 +12,7 @@ Los avisos al capataz los generaba la propia app (notificaciones locales), así 
 - El aviso sale del navegador de oficina técnica cuando pide documentos, valida o rechaza un avance, o cuando Rito le escribe al capataz.
 - Los textos son fijos y viven en el servidor: quien llama elige cuál se manda, no qué dice. Así no puede viajar un monto (RF-ROL-07) ni un texto ajeno.
 - Cada aviso lleva el número de pendientes del capataz para el icono de la app. Si el número cambia sin nada que avisar, viaja solo (`numero`), sin texto ni sonido. El servidor solo acepta un entero de 0 a 99.
+- Rito y Rito Lentes se registran por separado: al registrarse cada una dice cuál es y el servidor usa su identificador de Apple, elegido de una lista fija.
 - Los identificadores de los teléfonos se guardan en Workers KV por 60 días y nunca se devuelven. Hay un límite de 20 llamadas por minuto por IP.
 
 ## Consecuencias

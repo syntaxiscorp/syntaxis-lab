@@ -3,6 +3,8 @@
 // vibración y, si el navegador ya dio permiso y la pestaña no está a la vista, una notificación del navegador.
 const NATIVA = Boolean(window.Capacitor?.isNativePlatform?.())
 const IOS = window.Capacitor?.getPlatform?.() === 'ios'
+// Rito Lentes es otra app para Apple: el servidor tiene que saber a cuál le escribe
+const APP = window.Capacitor?.isPluginAvailable?.('Lentes') ? 'lentes' : 'rito'
 let conPush = false // el servidor tiene este iPhone registrado: con la app en segundo plano avisa él
 // Entrega el módulo y no el plugin: los plugins de Capacitor responden a cualquier método, también a then(), y una
 // promesa que devuelve el plugin directo no termina nunca
@@ -44,7 +46,7 @@ async function prepararPush(alTocar) {
   await PushNotifications.addListener('registration', async ({ value }) => {
     // Al abrir la app el servidor puede no estar detectado todavía: se reintenta un par de veces
     for (let i = 0; i < 4 && !conPush; i++) {
-      conPush = Boolean(await window.__ritoPush?.({ token: value }))
+      conPush = Boolean(await window.__ritoPush?.({ token: value, app: APP }))
       if (!conPush) await new Promise((r) => setTimeout(r, 3000))
     }
   })

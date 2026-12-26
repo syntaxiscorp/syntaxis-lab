@@ -1738,7 +1738,7 @@ export async function install({ server = false } = {}) {
     const r = await orig(`${API}/api/voz`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto }) })
     return r.ok ? r.blob() : null
   }
-  // Notificaciones push: registrar este teléfono ({ token }) o avisar a los de la sala ({ aviso, chat, n })
+  // Notificaciones push: registrar este teléfono ({ token, app }) o avisar a los de la sala ({ aviso, chat, n })
   window.__ritoPush = async (datos) => {
     if (!MODE.server) return false
     const opts = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...datos, sala: SALA }) }

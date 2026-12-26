@@ -239,9 +239,9 @@ test('push: registra teléfonos y avisa con textos fijos, sin exponer la clave n
   const kv = new Map()
   const env = {
     PUSH: {
-      put: async (k, v) => void kv.set(k, v),
+      put: async (k, v, o) => void kv.set(k, o?.metadata),
       delete: async (k) => void kv.delete(k),
-      list: async ({ prefix }) => ({ keys: [...kv.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })) }),
+      list: async ({ prefix }) => ({ keys: [...kv.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name, metadata: kv.get(name) })) }),
     },
   }
   const pedir = (b) => push(new Request('https://rito.example/api/push', { method: 'POST', body: JSON.stringify(b) }), env)
@@ -276,6 +276,15 @@ test('push: registra teléfonos y avisa con textos fijos, sin exponer la clave n
     assert.ok(envios.every((e) => !e.opts.body.includes('texto ajeno')))
     assert.match(envios[0].opts.headers.authorization, /^bearer [\w-]+\.[\w-]+\.[\w-]{86}$/)
     assert.deepEqual([...kv.keys()], [`tel:obra:${bueno}`])
+    // Cada app tiene su identificador ante Apple; un teléfono registrado antes, sin app, es Rito
+    const lentes = 'c'.repeat(64)
+    assert.equal((await pedir({ token: lentes, app: 'toString', sala: 'dos' })).status, 400)
+    assert.equal((await pedir({ token: lentes, app: 'lentes', sala: 'dos' })).status, 200)
+    kv.set(`tel:dos:${bueno}`, undefined)
+    envios.length = 0
+    await pedir({ aviso: 'mensaje', sala: 'dos' })
+    const temas = Object.fromEntries(envios.map((e) => [e.url.split('/').at(-1)[0], e.opts.headers['apns-topic']]))
+    assert.deepEqual(temas, { a: 'cl.syntaxislab.rito', c: 'cl.syntaxislab.rito.lentes' })
     // Número del icono: acompaña al aviso o va solo, sin texto ni sonido
     const aps = async (b) => (await pedir({ sala: 'obra', ...b }), JSON.parse(envios.at(-1).opts.body).aps)
     assert.equal((await aps({ aviso: 'pedido', n: 3 })).badge, 3)
