@@ -30,7 +30,7 @@ test('iPhone: pide permiso, registra el teléfono y muestra el aviso', async () 
   const registro = vi.fn(async () => true)
   globalThis.document = { hidden: false }
   globalThis.window = {
-    Capacitor: { isNativePlatform: () => true, getPlatform: () => 'ios' },
+    Capacitor: { isNativePlatform: () => true, getPlatform: () => 'ios', isPluginAvailable: (p) => p === 'Lentes' },
     __ritoPush: registro,
   }
   const { avisarCapataz, ponerNumero, prepararAvisos } = await import('../src/avisos.js')
@@ -39,7 +39,7 @@ test('iPhone: pide permiso, registra el teléfono y muestra el aviso', async () 
   expect(puestos).toEqual([2, 2]) // se repite cuando ya hay permiso
   expect(llamadas).toContain('local.requestPermissions')
   expect(llamadas).toContain('push.register')
-  expect(registro).toHaveBeenCalledWith({ token: 'abc123' })
+  expect(registro).toHaveBeenCalledWith({ token: 'abc123', app: 'lentes' })
   await avisarCapataz({ titulo: 'Rito', cuerpo: 'Hola', chat: 'c1' })
   expect(llamadas).toContain('local.schedule')
   // En segundo plano avisa el servidor: no se repite

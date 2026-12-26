@@ -24,12 +24,13 @@ poner('CFBundleURLTypes', [
 // Sin MetaAppID funciona solo con el modo desarrollador de Meta AI. OptOut apaga la analítica del kit
 poner('MWDAT', { AppLinkURLScheme: `${ESQUEMA}://`, MetaAppID: '', Analytics: { OptOut: true } })
 
-// Sin aps-environment: esta app no se registra para notificaciones ni aparece entre los teléfonos de la obra
+// Los permisos de Rito (notificaciones push) más la red Wi-Fi de los lentes
 writeFileSync(
   new URL('App/App.entitlements', app),
   `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
+  <key>aps-environment</key><string>development</string>
   <key>com.apple.developer.networking.HotspotConfiguration</key><true/>
   <key>com.apple.developer.networking.wifi-info</key><true/>
 </dict></plist>
