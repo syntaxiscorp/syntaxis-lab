@@ -92,6 +92,22 @@ export function semaforo(s) {
   return [pago, avance, seguridad]
 }
 
+// ---------------------------------------------------------------- número en el icono de la app del capataz
+// Lo que espera respuesta del capataz de ese chat. Son cosas por hacer, no mensajes sin leer: baja cuando las resuelve
+export function pendientesCapataz(s, chat) {
+  const mensajes = s.chats[chat] || []
+  const contesto = mensajes.findLastIndex((m) => m.de === 'capataz')
+  const suyas = s.evidencias.filter((x) => x.chat === chat)
+  return [
+    ...s.pedidos.filter((p) => p.chat === chat && p.estado === 'pedido'),
+    ...s.seguridad.filter((c) => c.chat === chat && c.estado === 'por_confirmar'),
+    ...mensajes.filter((m, i) => i > contesto && m.tipo === 'pedido' && !m.pedidos?.length),
+    // Rito le preguntó cuál tarea era y no ha dicho nada más, o el supervisor no validó y no ha vuelto a mandarla
+    ...suyas.filter((x, i) => x.estado === 'esperando_capataz' && i === suyas.length - 1),
+    ...suyas.filter((x, i) => x.estado === 'rechazada' && !suyas.slice(i + 1).some((y) => y.step_id === x.step_id)),
+  ].length
+}
+
 // ---------------------------------------------------------------- bandeja y campana
 export const TIPOS_PENDIENTE = { avance: 'Avances', mandante: 'Mandante', documento: 'Documentos', cnc: 'Sin avance', nueva: 'Tareas nuevas', aviso: 'Antes del corte' }
 export const idAviso = (al) => `aviso-${[...al.mensaje].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36)}`

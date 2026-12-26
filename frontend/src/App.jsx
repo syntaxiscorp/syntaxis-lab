@@ -13,7 +13,7 @@ import Proyeccion from './Proyeccion.jsx'
 import Gantt, { VISTA_GANTT } from './Gantt.jsx'
 import { llevarA, pasarFocoAlSiguiente, useFocoDentro } from './foco.js'
 import { PedirCuadrilla, Semaforo } from './Pendientes.jsx'
-import { TIPOS_PENDIENTE, destinoDeAviso, idAviso, irATarea, listaPendientes, pendientes } from './pendientes.js'
+import { TIPOS_PENDIENTE, destinoDeAviso, idAviso, irATarea, listaPendientes, pendientes, pendientesCapataz } from './pendientes.js'
 import { INFORMES } from './informes.js'
 import { AvisoSeguridad, CasoEnChat, Llamar, SeguridadOficina } from './Seguridad.jsx'
 import { abierto } from './standalone/seguridad.js'
@@ -26,7 +26,7 @@ import { ACEPTA, tipoDe } from './standalone/adjuntos.js'
 import { respuestaParcial } from './standalone/vivo.js'
 import { alHablar, callar, hablar, prepararVoz } from './hablar.js'
 import { reloj, useNotaDeVoz, vozDisponible, vozTranscribe } from './voz.js'
-import { activarAvisosSupervisor, avisarCapataz, avisarSupervisor, avisosSupervisorActivos, prepararAvisos } from './avisos.js'
+import { activarAvisosSupervisor, avisarCapataz, avisarSupervisor, avisosSupervisorActivos, ponerNumero, prepararAvisos } from './avisos.js'
 
 // La app Android (Capacitor) es solo Rito para el capataz: una IA para marcar avances.
 // En la web se puede ver igual con ?capataz o compilando con VITE_SOLO_CAPATAZ=1.
@@ -415,6 +415,7 @@ function AppCapataz({ err, setErr }) {
   const { s, act } = useApp()
   const [key, setKey] = useCapatazElegido(s)
   useAvisosCapataz(key, setKey)
+  useNumeroIcono(pendientesCapataz(s, key))
   const [draft, setDraft] = useState('')
   const [verTareas, setVerTareas] = useState(false)
   const [crew, turno] = key.split('-')
@@ -533,6 +534,15 @@ function useCapatazElegido(s) {
 // Opciones del selector de capataz: uno por escenario, con el escenario al lado del nombre
 const opcionesCapataz = (s) =>
   Object.values(s.escenarios || {}).map((e) => <option key={e.capataz} value={e.capataz}>{e.capataz_nombre} · {e.nombre}</option>)
+// Al volver a la app se repite: con la app dormida pudo cambiarlo una notificación
+function useNumeroIcono(n) {
+  useEffect(() => {
+    ponerNumero(n)
+    const alVolver = () => { if (!document.hidden) ponerNumero(n) }
+    document.addEventListener('visibilitychange', alVolver)
+    return () => document.removeEventListener('visibilitychange', alVolver)
+  }, [n])
+}
 function useAvisosCapataz(key, setKey) {
   const actual = useRef(key)
   actual.current = key

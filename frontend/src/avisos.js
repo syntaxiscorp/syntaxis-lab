@@ -16,9 +16,24 @@ export async function prepararAvisos(alTocar) {
     const p = await n.checkPermissions()
     if (p.display !== 'granted') await n.requestPermissions()
     await n.addListener('localNotificationActionPerformed', (a) => alTocar?.(a.notification?.extra?.chat))
+    await ponerNumero() // antes del permiso el iPhone no lo muestra
     if (IOS) await prepararPush(alTocar)
   } catch {
     // sin plugin o sin permiso: queda el aviso dentro de la app
+  }
+}
+
+// Número en el icono de la app: cuántas cosas esperan al capataz. En Android lo muestra solo si el inicio del teléfono
+// sabe hacerlo (Samsung, Huawei, Sony…); los demás ponen un punto cuando hay una notificación
+let numero = 0
+export async function ponerNumero(n = numero) {
+  numero = n
+  if (!NATIVA) return
+  try {
+    const { Badge } = await import('@capawesome/capacitor-badge')
+    await Badge.set({ count: n })
+  } catch {
+    // sin permiso o sin soporte: los pendientes se ven igual dentro de la app
   }
 }
 

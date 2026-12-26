@@ -12,13 +12,17 @@
       "@capacitor-community/text-to-speech",
       "@capacitor/filesystem",
       "@capacitor/local-notifications",
-      "@capacitor/share"
+      "@capacitor/share",
+      "@capawesome/capacitor-badge"
     ]
   },
   "ios": {
     "backgroundColor": "#F4F6F9"
   },
   "plugins": {
+    "Badge": {
+      "persist": false
+    },
     "Keyboard": {
       "resize": "none"
     },

@@ -276,6 +276,12 @@ test('push: registra teléfonos y avisa con textos fijos, sin exponer la clave n
     assert.ok(envios.every((e) => !e.opts.body.includes('texto ajeno')))
     assert.match(envios[0].opts.headers.authorization, /^bearer [\w-]+\.[\w-]+\.[\w-]{86}$/)
     assert.deepEqual([...kv.keys()], [`tel:obra:${bueno}`])
+    // Número del icono: acompaña al aviso o va solo, sin texto ni sonido
+    const aps = async (b) => (await pedir({ sala: 'obra', ...b }), JSON.parse(envios.at(-1).opts.body).aps)
+    assert.equal((await aps({ aviso: 'pedido', n: 3 })).badge, 3)
+    assert.deepEqual(await aps({ aviso: 'numero', n: 0 }), { badge: 0 })
+    assert.ok(!('badge' in (await aps({ aviso: 'mensaje', n: '7' }))))
+    for (const n of [undefined, -1, 1.5, 1000, 'x']) assert.equal((await pedir({ aviso: 'numero', n, sala: 'obra' })).status, 400)
   } finally {
     globalThis.fetch = antes
     for (const k of ['APNS_KEY', 'APNS_KEY_ID', 'APNS_TEAM_ID']) delete process.env[k]
