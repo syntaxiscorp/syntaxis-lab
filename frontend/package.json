@@ -18,6 +18,7 @@
     "@capacitor/local-notifications": "^9.0.1",
     "@capacitor/push-notifications": "^9.0.3",
     "@capacitor/share": "^9.0.2",
+    "@capawesome/capacitor-badge": "^9.0.0",
     "@fontsource/ibm-plex-sans": "^5.3.1",
     "@fontsource/ibm-plex-sans-condensed": "^5.3.1",
     "fflate": "^0.8.4",

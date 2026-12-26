@@ -21,6 +21,10 @@ vi.mock('@capacitor/push-notifications', () => ({
     addListener: (ev, f) => ev === 'registration' && f({ value: 'abc123' }),
   }),
 }))
+const puestos = []
+vi.mock('@capawesome/capacitor-badge', () => ({
+  Badge: comoCapacitor('icono', { set: ({ count }) => void puestos.push(count) }),
+}))
 
 test('iPhone: pide permiso, registra el teléfono y muestra el aviso', async () => {
   const registro = vi.fn(async () => true)
@@ -29,8 +33,10 @@ test('iPhone: pide permiso, registra el teléfono y muestra el aviso', async () 
     Capacitor: { isNativePlatform: () => true, getPlatform: () => 'ios' },
     __ritoPush: registro,
   }
-  const { avisarCapataz, prepararAvisos } = await import('../src/avisos.js')
+  const { avisarCapataz, ponerNumero, prepararAvisos } = await import('../src/avisos.js')
+  await ponerNumero(2)
   await prepararAvisos()
+  expect(puestos).toEqual([2, 2]) // se repite cuando ya hay permiso
   expect(llamadas).toContain('local.requestPermissions')
   expect(llamadas).toContain('push.register')
   expect(registro).toHaveBeenCalledWith({ token: 'abc123' })

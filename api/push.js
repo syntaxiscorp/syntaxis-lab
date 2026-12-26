@@ -1,6 +1,6 @@
 // Notificaciones push a la app de iPhone, para que Rito avise con la app cerrada (Apple Push Notification service).
 // POST { token, sala }       guarda el teléfono en la sala
-// POST { aviso, chat, sala } avisa a los teléfonos de la sala
+// POST { aviso, chat, n, sala } avisa a los teléfonos de la sala; n es el número que queda en el icono de la app
 // Los textos son fijos y viven acá: quien llame a la ruta elige cuál se manda, no qué dice, y nunca llevan montos.
 // Los teléfonos se guardan en Workers KV (env.PUSH) y no se devuelven. Sin KV o sin la clave de Apple responde 501.
 import { cors, json, preflight } from './_comun.js'
@@ -10,6 +10,7 @@ const AVISOS = {
   validada: ['Rito', 'El supervisor validó tu avance.'],
   rechazada: ['Rito', 'El supervisor no validó tu avance: el motivo está en el chat.'],
   mensaje: ['Rito', 'Rito te escribió.'],
+  numero: null, // solo cambia el número del icono: no muestra nada ni suena
 }
 const DIAS_60 = 60 * 24 * 3600 // la app se registra cada vez que se abre: un teléfono sin uso sale solo
 const MAX_TELEFONOS = 50
@@ -36,8 +37,9 @@ async function firmaApple() {
 // TestFlight y App Store usan el servicio de producción; la app instalada desde Xcode, el de pruebas
 const SERVIDORES = ['https://api.push.apple.com', 'https://api.sandbox.push.apple.com']
 
-async function mandar(token, aviso, chat) {
-  const [title, body] = AVISOS[aviso]
+async function mandar(token, aviso, chat, badge) {
+  const texto = AVISOS[aviso]
+  const aps = texto ? { alert: { title: texto[0], body: texto[1] }, sound: 'default', badge } : { badge }
   let motivo = ''
   for (const servidor of SERVIDORES) {
     const r = await fetch(`${servidor}/3/device/${token}`, {
@@ -49,7 +51,7 @@ async function mandar(token, aviso, chat) {
         'apns-priority': '10',
         'apns-expiration': String(Math.floor(Date.now() / 1000) + 3600),
       },
-      body: JSON.stringify({ aps: { alert: { title, body }, sound: 'default' }, chat }),
+      body: JSON.stringify({ aps, chat }),
     })
     if (r.ok) return { ok: true }
     motivo = (await r.json().catch(() => ({}))).reason || `HTTP ${r.status}`
@@ -86,10 +88,12 @@ export async function POST(request, env = {}) {
 
   if (!Object.hasOwn(AVISOS, b.aviso)) return json({ detail: 'Aviso no válido.' }, 400, h)
   const chat = typeof b.chat === 'string' && /^[\w-]{1,40}$/.test(b.chat) ? b.chat : undefined
+  const n = Number.isInteger(b.n) && b.n >= 0 && b.n <= 99 ? b.n : undefined
+  if (!AVISOS[b.aviso] && n === undefined) return json({ detail: 'Número no válido.' }, 400, h)
   const { keys } = await env.PUSH.list({ prefix, limit: MAX_TELEFONOS })
   const r = await Promise.all(
     keys.map(async ({ name }) => {
-      const e = await mandar(name.slice(prefix.length), b.aviso, chat).catch(() => ({
+      const e = await mandar(name.slice(prefix.length), b.aviso, chat, n).catch(() => ({
         ok: false,
         motivo: 'sin conexión',
       }))

@@ -67,3 +67,4 @@
 - [x] 9.6 Campana de notificaciones (RF-UI-02, RF-EDP-02): lo que falta resolver y las novedades de terreno, cada una con su destino; el mandante solo recibe las suyas y el capataz no la ve; verificar con `npm test` en `frontend/` (`buscar.test.js`)
 - [x] 9.7 Buscador general y filtros en Por revisar, Validación, Mandante, Programa, Trisemanal y BMP (RF-UI-02): sin importar tildes ni mayúsculas; verificar con `buscar.test.js`
 - [x] 9.8 Se quita la guía de pasos de la demo y la app del capataz usa un solo margen lateral (RF-UI-01, RF-MOV-03): verificar en `?capataz` a 375 y 440 px de ancho
+- [x] 9.9 Número de pendientes en el icono de la app del capataz (RF-MOV-07, RF-UI-02): lo que espera su respuesta, y baja cuando lo resuelve; en iPhone también con la app cerrada. Verificar con `npm test` en `frontend/` (`push-oficina.test.js`) y en la raíz (`funciones.test.js`)

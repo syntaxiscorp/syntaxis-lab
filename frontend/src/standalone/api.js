@@ -1,6 +1,6 @@
 // Versión "sin servidor" del backend para publicar como página: misma lógica que backend/app (engine, agents, main),
 // con estado en memoria del navegador. La IA usa la cuenta de Claude de quien abre la página (capacidad sample).
-import { documentoDeAviso, hablaDePlata } from '../pendientes.js'
+import { documentoDeAviso, hablaDePlata, pendientesCapataz } from '../pendientes.js'
 import SEED from './seed.json'
 import { describirAdjuntos, prepararAdjuntos } from './adjuntos.js'
 import { DUDA_BIM, elementosDe, fraccion } from '../elementos.js'
@@ -1527,26 +1527,38 @@ function restaurarIwp() {
   for (const k of Object.keys(IWP)) if (IWP[k].nuevo && !S.iwp_nuevos?.[k]) delete IWP[k]
   Object.assign(IWP, clone(S.iwp_nuevos || {}))
 }
+// Número en el icono de la app: los pendientes del capataz que está en pantalla, que es el del escenario
+const numeroIcono = () => pendientesCapataz(S, ESCENARIOS[ESCENARIO].capataz)
+// Con la app cerrada el número solo lo puede cambiar el servidor. Si no hay nada que avisar, va sin texto ni sonido
+function actualizarIcono(antes, aviso) {
+  const n = numeroIcono()
+  if (aviso || n !== antes) window.__ritoPush?.({ ...(aviso || { aviso: 'numero' }), n })
+}
 function difundir(antes, ruta) {
-  if (!VIVO || NO_DIFUNDIR.test(ruta)) return
-  if (ruta === '/api/reset') return VIVO.enviar({ tipo: 'reset', escenario: ESCENARIO, reinicio: S.reinicio })
+  if (!VIVO || NO_DIFUNDIR.test(ruta)) return undefined
+  if (ruta === '/api/reset') { VIVO.enviar({ tipo: 'reset', escenario: ESCENARIO, reinicio: S.reinicio }); return undefined }
   copiarIwp()
   const ops = parche(antes, S)
-  if (!ops.length) return
+  if (!ops.length) return undefined
   mandarParche(ops)
-  if (ES_CAPATAZ) return
+  if (ES_CAPATAZ) return undefined
   const de = (k) => (antes[k] === undefined ? undefined : JSON.parse(antes[k]))
   const a = describirCambio(ops, { chats: de('chats') || {}, evidencias: de('evidencias') || [], steps: de('steps') || [], seguridad: de('seguridad') || [] })
-  if (a.push) window.__ritoPush?.({ aviso: a.push, chat: a.chats?.[0] })
+  return a.push && { aviso: a.push, chat: a.chats?.[0] }
 }
-// El teléfono del capataz no se avisa a sí mismo: el push sale de lo que hace oficina técnica
+// El teléfono del capataz no se avisa a sí mismo: el aviso sale de lo que hace oficina técnica. El número del icono sí
+// sale de los dos, para que baje también en sus otros teléfonos
 const ES_CAPATAZ = Boolean(window.Capacitor?.isNativePlatform?.()) || new URLSearchParams(window.location?.search || '').has('capataz')
 // Lo que hace una ruta mientras corre. Sin esto, los otros dispositivos se enteraban recién cuando Claude terminaba
 // de responder: ahora el mensaje del capataz sale al tiro ({type:'vivo', chat}) y, mientras Rito piensa, viajan
 // sus pasos y el texto de su respuesta a medida que se escribe; el cambio completo sale al final, como antes.
 const CADA_ESCRIBIENDO_MS = 400
 function enVivo(cambia, ruta) {
-  let antes = cambia && VIVO ? instantanea(S) : null, chat = null, ultimo = 0, paso = '', parcial = ''
+  let antes = cambia && VIVO ? instantanea(S) : null, numero = antes && numeroIcono(), chat = null, ultimo = 0, paso = '', parcial = ''
+  const mandarCambio = () => {
+    actualizarIcono(numero, difundir(antes, ruta))
+    numero = numeroIcono()
+  }
   const escribiendo = (forzar) => {
     if (!VIVO || !chat || (!forzar && Date.now() - ultimo < CADA_ESCRIBIENDO_MS)) return
     ultimo = Date.now()
@@ -1555,7 +1567,7 @@ function enVivo(cambia, ruta) {
   return {
     evento: (onEvent) => (ev) => {
       if (ev?.type === 'vivo') {
-        if (antes) { difundir(antes, ruta); antes = instantanea(S) }
+        if (antes) { mandarCambio(); antes = instantanea(S) }
         window.dispatchEvent(new Event('edp-refresh')) // este mismo teléfono también ve su mensaje al tiro
         if (ev.chat) { chat = ev.chat; paso = ev.texto || 'Rito está leyendo el mensaje'; escribiendo(true) }
         return
@@ -1565,7 +1577,7 @@ function enVivo(cambia, ruta) {
       onEvent?.(ev)
     },
     cerrar: () => {
-      if (antes) difundir(antes, ruta)
+      if (antes) mandarCambio()
       if (cambia) guardarObra()
       if (VIVO && chat) VIVO.enviar({ tipo: 'escribiendo', chat, fin: true })
     },
@@ -1726,7 +1738,7 @@ export async function install({ server = false } = {}) {
     const r = await orig(`${API}/api/voz`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto }) })
     return r.ok ? r.blob() : null
   }
-  // Notificaciones push: registrar este teléfono ({ token }) o avisar a los de la sala ({ aviso, chat })
+  // Notificaciones push: registrar este teléfono ({ token }) o avisar a los de la sala ({ aviso, chat, n })
   window.__ritoPush = async (datos) => {
     if (!MODE.server) return false
     const opts = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...datos, sala: SALA }) }
